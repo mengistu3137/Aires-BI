@@ -96,8 +96,8 @@ export const NAVIGATION = [
   },
   {
     id: "login-audit",
-    label: "Login Audit",
-    path: "/login-audit",
+    label: "Login History",
+    path: "/login-history",
     icon: ClipboardList,
     iconSize: 18,
     roles: ["SUPER_ADMIN"],

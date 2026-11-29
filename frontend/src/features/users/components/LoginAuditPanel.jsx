@@ -63,7 +63,7 @@ const LoginAuditPanel = () => {
 				if (active) setResult(response.data);
 			})
 			.catch(() => {
-				if (active) setError("The login audit could not be loaded.");
+				if (active) setError("The login history could not be loaded.");
 			})
 			.finally(() => {
 				if (active) setLoading(false);

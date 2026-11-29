@@ -318,7 +318,7 @@ export const router = createBrowserRouter([
 				),
 			},
 			{
-				path: "login-audit",
+				path: "login-history",
 				element: (
 					<ProtectedRoute allowedRoles={["SUPER_ADMIN"]}>
 						<LoginAuditPage />
