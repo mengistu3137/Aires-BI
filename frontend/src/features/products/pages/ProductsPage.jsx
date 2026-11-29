@@ -54,6 +54,7 @@ export const ProductsPage = () => {
 	const canEditPrices = hasPermission(user?.role, PERMISSIONS.EDIT_BENCHMARKS);
 	const canCreateProduct = hasPermission(user?.role, PERMISSIONS.CREATE_PRODUCT);
 	const canEditProduct = hasPermission(user?.role, PERMISSIONS.EDIT_PRODUCT);
+	const canDeleteProduct = hasPermission(user?.role, PERMISSIONS.DELETE_PRODUCT);
 	const [selectedTier, setSelectedTier] = usePageFilter("products", "tier", "ALL");
 	const [activeProductForPrice, setActiveProductForPrice] = useState(null);
 	const [newPrice, setNewPrice] = useState("");
@@ -301,7 +302,7 @@ export const ProductsPage = () => {
 			key: "actions",
 			align: "right",
 			render: (row) =>
-				canEditPrices || canEditProduct || isAdmin ? (
+				canEditPrices || canEditProduct || canDeleteProduct ? (
 					<div className="flex items-center justify-end gap-3">
 						{canEditPrices && (
 						<button
@@ -324,7 +325,7 @@ export const ProductsPage = () => {
 							Edit
 						</button>
 						)}
-						{isAdmin && (
+						{canDeleteProduct && (
 							<button
 								type="button"
 								onClick={() => {

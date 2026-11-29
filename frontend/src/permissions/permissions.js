@@ -15,6 +15,11 @@ export const PERMISSIONS = {
     GENERATE_INTELLIGENCE_REPORT: "GENERATE_INTELLIGENCE_REPORT",
     CREATE_PRODUCT: "CREATE_PRODUCT",
     EDIT_PRODUCT: "EDIT_PRODUCT",
+    DELETE_PRODUCT: "DELETE_PRODUCT",
+    CREATE_STORE: "CREATE_STORE",
+    EDIT_STORE: "EDIT_STORE",
+    DEACTIVATE_STORE: "DEACTIVATE_STORE",
+    DELETE_STORE: "DELETE_STORE",
 
     // Client Admin (Queens Admin) & Shared Analytics
     VIEW_DASHBOARD: "VIEW_DASHBOARD",
@@ -30,6 +35,25 @@ export const PERMISSIONS = {
     SUBMIT_SURVEY: "SUBMIT_SURVEY",
 };
 
+const AIRES_CATALOG_WRITE = [
+    PERMISSIONS.CREATE_PRODUCT,
+    PERMISSIONS.EDIT_PRODUCT,
+    PERMISSIONS.DELETE_PRODUCT,
+    PERMISSIONS.EDIT_BENCHMARKS,
+    PERMISSIONS.CREATE_STORE,
+    PERMISSIONS.EDIT_STORE,
+    PERMISSIONS.DEACTIVATE_STORE,
+    PERMISSIONS.DELETE_STORE,
+];
+
+const QUEENS_ROLES = [
+    "MANAGER",
+    "QUEENS_MARKETING",
+    "QUEENS_PURCHASING",
+    "QUEENS_PRICE_CONTROLLER",
+    "QUEENS_SOURCING",
+];
+
 export const DEFAULT_ROLE_PERMISSIONS = {
     SUPER_ADMIN: [
         PERMISSIONS.SYSTEM_CONFIG,
@@ -43,6 +67,11 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.CREATE_PRODUCT,
         PERMISSIONS.EDIT_PRODUCT,
+        PERMISSIONS.DELETE_PRODUCT,
+        PERMISSIONS.CREATE_STORE,
+        PERMISSIONS.EDIT_STORE,
+        PERMISSIONS.DEACTIVATE_STORE,
+        PERMISSIONS.DELETE_STORE,
         PERMISSIONS.VIEW_DASHBOARD,
         PERMISSIONS.VIEW_FIELD_PROGRESS,
         PERMISSIONS.FLAG_OBSERVATION_REVIEW,
@@ -63,6 +92,11 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.CREATE_PRODUCT,
         PERMISSIONS.EDIT_PRODUCT,
+        PERMISSIONS.DELETE_PRODUCT,
+        PERMISSIONS.CREATE_STORE,
+        PERMISSIONS.EDIT_STORE,
+        PERMISSIONS.DEACTIVATE_STORE,
+        PERMISSIONS.DELETE_STORE,
         PERMISSIONS.VIEW_DASHBOARD,
         PERMISSIONS.VIEW_FIELD_PROGRESS,
         PERMISSIONS.FLAG_OBSERVATION_REVIEW,
@@ -81,7 +115,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.REQUEST_RECALCULATION,
     ],
     MANAGER: [
-        // Queens Admin: Strictly analytical and review by default
+        // Queens Admin: view and review by default — catalog writes are grantable.
         PERMISSIONS.VIEW_DASHBOARD,
         PERMISSIONS.VIEW_FIELD_PROGRESS,
         PERMISSIONS.FLAG_OBSERVATION_REVIEW,
@@ -89,9 +123,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.EXPORT_DATA,
         PERMISSIONS.DECIDE_PRICE_ACTIONS,
         PERMISSIONS.CREATE_CLIENT_USERS,
-        PERMISSIONS.CREATE_PRODUCT,
-        PERMISSIONS.EDIT_PRODUCT,
-        PERMISSIONS.EDIT_BENCHMARKS,
         PERMISSIONS.FINAL_QC_APPROVAL,
         PERMISSIONS.RUN_ANALYSIS_MODELS,
         PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
@@ -109,7 +140,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.EXPORT_DATA,
         PERMISSIONS.DECIDE_PRICE_ACTIONS,
         PERMISSIONS.REQUEST_RECALCULATION,
-        PERMISSIONS.EDIT_BENCHMARKS,
     ],
     QUEENS_PRICE_CONTROLLER: [
         PERMISSIONS.VIEW_DASHBOARD,
@@ -126,7 +156,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.EXPORT_DATA,
         PERMISSIONS.DECIDE_PRICE_ACTIONS,
         PERMISSIONS.REQUEST_RECALCULATION,
-        PERMISSIONS.EDIT_BENCHMARKS,
     ],
     FIELD_AUDITOR: [
         PERMISSIONS.VIEW_ASSIGNMENT,
@@ -136,14 +165,19 @@ export const DEFAULT_ROLE_PERMISSIONS = {
 
 const STORAGE_KEY = "aires_custom_role_permissions";
 const SCHEMA_KEY = "aires_permissions_schema";
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const INTRODUCED_PRIVILEGES = [
     PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
     PERMISSIONS.CREATE_PRODUCT,
     PERMISSIONS.EDIT_PRODUCT,
+    PERMISSIONS.DELETE_PRODUCT,
     PERMISSIONS.EDIT_BENCHMARKS,
     PERMISSIONS.FINAL_QC_APPROVAL,
     PERMISSIONS.RUN_ANALYSIS_MODELS,
+    PERMISSIONS.CREATE_STORE,
+    PERMISSIONS.EDIT_STORE,
+    PERMISSIONS.DEACTIVATE_STORE,
+    PERMISSIONS.DELETE_STORE,
 ];
 
 const applyNewPrivilegeDefaults = (stored) => {
@@ -153,11 +187,19 @@ const applyNewPrivilegeDefaults = (stored) => {
     const next = { ...stored };
     for (const role of Object.keys(DEFAULT_ROLE_PERMISSIONS)) {
         if (!Array.isArray(next[role])) continue;
+        let list = [...next[role]];
         const additions = INTRODUCED_PRIVILEGES.filter(
             (permission) =>
-                DEFAULT_ROLE_PERMISSIONS[role].includes(permission) && !next[role].includes(permission),
+                DEFAULT_ROLE_PERMISSIONS[role].includes(permission) && !list.includes(permission),
         );
-        if (additions.length) next[role] = [...next[role], ...additions];
+        if (additions.length) list = [...list, ...additions];
+
+        // Queens staff stay view-only on catalog writes unless Super Admin re-grants them.
+        if (version < 6 && QUEENS_ROLES.includes(role)) {
+            list = list.filter((permission) => !AIRES_CATALOG_WRITE.includes(permission));
+        }
+
+        next[role] = list;
     }
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));

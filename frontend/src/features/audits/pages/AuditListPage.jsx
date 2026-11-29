@@ -5,6 +5,7 @@ import { AuditCard } from "../components/AuditCard.jsx";
 import { AuditEmptyState } from "../components/AuditEmptyState.jsx";
 import { AuditSummaryBar } from "../components/AuditSummaryBar.jsx";
 import { usePageFilter } from "@/hooks/usePageFilter.js";
+import { useStores } from "@/features/survey/hooks/useStores.js";
 
 const STATUS_FILTERS = [
 	{ value: "", label: "Active Dispatches" },
@@ -19,26 +20,41 @@ export const AuditListPage = () => {
 	const navigate = useNavigate();
 	const [statusFilter, setStatusFilter] = usePageFilter("audits", "status", "");
 	const [page, setPage] = usePageFilter("audits", "page", 1);
+	const [storeId, setStoreId] = usePageFilter("audits", "storeId", "");
+	const [visitDate, setVisitDate] = usePageFilter("audits", "visitDate", "");
 
-	// Queries active dispatches by default; passes status=ARCHIVED when viewing archived visits
+	const { stores = [] } = useStores();
+	const storeOptions = useMemo(
+		() =>
+			[...stores].sort((a, b) =>
+				String(a.name || "").localeCompare(String(b.name || "")),
+			),
+		[stores],
+	);
+
 	const queryParams = useMemo(() => {
-		if (statusFilter === "ARCHIVED") {
-			return { status: "ARCHIVED", includeArchived: "true", page, limit: 20 };
-		}
-		return {
-			status: statusFilter || undefined,
-			includeArchived: undefined,
+		const params = {
 			page,
 			limit: 20,
+			storeId: storeId || undefined,
+			from: visitDate || undefined,
+			to: visitDate || undefined,
 		};
-	}, [statusFilter, page]);
+		if (statusFilter === "ARCHIVED") {
+			return { ...params, status: "ARCHIVED", includeArchived: "true" };
+		}
+		return {
+			...params,
+			status: statusFilter || undefined,
+			includeArchived: undefined,
+		};
+	}, [statusFilter, page, storeId, visitDate]);
 
 	const { data, isLoading, isError, error } = useAudits(queryParams);
 
 	const audits = data?.audits || [];
 	const meta = data?.meta || { page: 1, totalPages: 1, total: 0 };
 
-	// Client-side safety filter: strictly excludes any archived assignments or inactive stores when on active view
 	const visibleAudits = useMemo(() => {
 		if (statusFilter === "ARCHIVED") {
 			return audits.filter(
@@ -50,9 +66,16 @@ export const AuditListPage = () => {
 		);
 	}, [audits, statusFilter]);
 
+	const clearExtraFilters = () => {
+		setStoreId("");
+		setVisitDate("");
+		setPage(1);
+	};
+
+	const hasExtraFilters = Boolean(storeId || visitDate);
+
 	return (
 		<div className="space-y-4">
-			{/* Header */}
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<div>
 					<h1 className="text-lg font-black text-slate-800">Audit visits</h1>
@@ -63,10 +86,8 @@ export const AuditListPage = () => {
 				</div>
 			</div>
 
-			{/* Summary */}
 			<AuditSummaryBar audits={visibleAudits} />
 
-			{/* Status Filters */}
 			<div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
 				{STATUS_FILTERS.map((filter) => (
 					<button
@@ -87,14 +108,61 @@ export const AuditListPage = () => {
 				))}
 			</div>
 
-			{/* Loading */}
+			<div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-end">
+				<label className="flex min-w-[10rem] flex-1 flex-col gap-1">
+					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+						Store
+					</span>
+					<select
+						value={storeId}
+						onChange={(event) => {
+							setStoreId(event.target.value);
+							setPage(1);
+						}}
+						className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#A41821]"
+					>
+						<option value="">All stores</option>
+						{storeOptions.map((store) => (
+							<option key={store.id} value={store.id}>
+								{store.name}
+								{store.area ? ` · ${store.area}` : ""}
+							</option>
+						))}
+					</select>
+				</label>
+
+				<label className="flex min-w-[9rem] flex-col gap-1">
+					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+						Visit date
+					</span>
+					<input
+						type="date"
+						value={visitDate}
+						onChange={(event) => {
+							setVisitDate(event.target.value);
+							setPage(1);
+						}}
+						className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#A41821]"
+					/>
+				</label>
+
+				{hasExtraFilters ? (
+					<button
+						type="button"
+						onClick={clearExtraFilters}
+						className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+					>
+						Clear
+					</button>
+				) : null}
+			</div>
+
 			{isLoading && (
 				<div className="flex items-center justify-center py-12">
 					<div className="h-8 w-8 animate-spin rounded-full border-4 border-[#A41821] border-t-transparent" />
 				</div>
 			)}
 
-			{/* Error */}
 			{isError && (
 				<div className="rounded-2xl border border-red-200 bg-red-50 p-4">
 					<p className="text-xs font-medium text-[#A41821]">
@@ -103,7 +171,6 @@ export const AuditListPage = () => {
 				</div>
 			)}
 
-			{/* List */}
 			{!isLoading && !isError && (
 				<>
 					{visibleAudits.length === 0 ? (
@@ -111,21 +178,31 @@ export const AuditListPage = () => {
 							title={
 								statusFilter === "ARCHIVED"
 									? "No archived audits found"
-									: "No active audits found"
+									: "No matching audits found"
 							}
 							description={
-								statusFilter
-									? `No audits found for filter "${statusFilter}".`
+								hasExtraFilters || statusFilter
+									? "No audits match the selected store, date, or status."
 									: "Start a field audit from the active assignments page."
 							}
 							action={
-								<button
-									type="button"
-									onClick={() => navigate("/progress")}
-									className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
-								>
-									Go to assignments
-								</button>
+								hasExtraFilters ? (
+									<button
+										type="button"
+										onClick={clearExtraFilters}
+										className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
+									>
+										Clear filters
+									</button>
+								) : (
+									<button
+										type="button"
+										onClick={() => navigate("/progress")}
+										className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
+									>
+										Go to assignments
+									</button>
+								)
 							}
 						/>
 					) : (
@@ -136,7 +213,6 @@ export const AuditListPage = () => {
 						</div>
 					)}
 
-					{/* Pagination */}
 					{meta.totalPages > 1 && (
 						<div className="flex items-center justify-between pt-2">
 							<button

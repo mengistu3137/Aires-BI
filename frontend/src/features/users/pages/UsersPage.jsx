@@ -86,16 +86,46 @@ const ACTION_DESCRIPTIONS = [
 			"Permits changing an existing product's details. Leave unchecked to keep catalog details view-only.",
 	},
 	{
-		id: PERMISSIONS.FINAL_QC_APPROVAL,
-		label: "Approve & Reject Observations",
+		id: PERMISSIONS.DELETE_PRODUCT,
+		label: "Delete / Archive Product",
 		description:
-			"Permits marking a visit for review, and approving or rejecting field price captures. Leave unchecked for view-only visits.",
+			"Permits permanently deleting a product or archiving it when history blocks deletion. Leave unchecked for view-only.",
 	},
 	{
 		id: PERMISSIONS.EDIT_BENCHMARKS,
 		label: "Update Queens Benchmark Prices",
 		description:
 			"Permits setting and updating Queens benchmark prices. Leave unchecked for view-only access.",
+	},
+	{
+		id: PERMISSIONS.CREATE_STORE,
+		label: "Register Competitor Store",
+		description:
+			"Permits adding a new competitor store location. Leave unchecked to hide Register Store.",
+	},
+	{
+		id: PERMISSIONS.EDIT_STORE,
+		label: "Edit Competitor Store",
+		description:
+			"Permits changing store name, address, type, and GPS. Leave unchecked for view-only stores.",
+	},
+	{
+		id: PERMISSIONS.DEACTIVATE_STORE,
+		label: "Activate / Deactivate Store",
+		description:
+			"Permits moving a store between Active and Archived. Leave unchecked to keep status read-only.",
+	},
+	{
+		id: PERMISSIONS.DELETE_STORE,
+		label: "Delete Competitor Store",
+		description:
+			"Permits removing a store record. Leave unchecked to hide Delete on stores.",
+	},
+	{
+		id: PERMISSIONS.FINAL_QC_APPROVAL,
+		label: "Approve & Reject Observations",
+		description:
+			"Permits marking a visit for review, and approving or rejecting field price captures. Leave unchecked for view-only visits.",
 	},
 	{
 		id: PERMISSIONS.DISPATCH_SURVEYS,

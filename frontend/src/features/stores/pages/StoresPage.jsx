@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/services/client.js";
 import { useStores } from "@/features/survey/hooks/useStores.js";
 import { DataTable } from "@/components/DataTable.jsx";
-import { Can } from "@/components/Can.jsx";
 import { usePageFilter } from "@/hooks/usePageFilter.js";
+import { useAuth } from "@/hooks/useAuth.js";
+import { hasPermission, PERMISSIONS } from "@/permissions/permissions.js";
 
 const DEFAULT_FORM_STATE = {
 	competitorId: "",
@@ -27,6 +28,12 @@ export const StoresPage = () => {
 		deleteStore,
 		isDeleting,
 	} = useStores();
+	const { user } = useAuth();
+	const canCreateStore = hasPermission(user?.role, PERMISSIONS.CREATE_STORE);
+	const canEditStore = hasPermission(user?.role, PERMISSIONS.EDIT_STORE);
+	const canDeactivateStore = hasPermission(user?.role, PERMISSIONS.DEACTIVATE_STORE);
+	const canDeleteStore = hasPermission(user?.role, PERMISSIONS.DELETE_STORE);
+	const canManageStores = canCreateStore || canEditStore || canDeactivateStore || canDeleteStore;
 
 	// View mode: 'ACTIVE' or 'ARCHIVED'
 	const [activeTab, setActiveTab] = usePageFilter("stores", "status", "ACTIVE");
@@ -227,52 +234,76 @@ export const StoresPage = () => {
 				</span>
 			),
 		},
-		{
-			header: "Actions",
-			key: "actions",
-			align: "right",
-			render: (row) => (
-				<div className="flex items-center justify-end gap-2.5">
-					<button
-						type="button"
-						onClick={() => handleOpenEditModal(row)}
-						className="text-xs font-semibold text-slate-700 hover:text-[#A41821] transition cursor-pointer"
-					>
-						Edit
-					</button>
-
-					<span className="text-slate-300">|</span>
-
-					{/* Dynamic Activate / Deactivate Toggle */}
-					<button
-						type="button"
-						onClick={() => handleToggleActive(row)}
-						className={`text-xs font-bold transition cursor-pointer ${
-							row.active
-								? "text-slate-600 hover:text-slate-900 underline"
-								: "text-[#017C4D] hover:underline"
-						}`}
-						title={
-							row.active
-								? "Deactivate and move to Archived tab"
-								: "Reactivate and restore to Active tab"
-						}
-					>
-						{row.active ? "Deactivate" : "Activate"}
-					</button>
-
-					<span className="text-slate-300">|</span>
-
-					<button
-						type="button"
-						onClick={() => setDeleteCandidate(row)}
-						className="text-xs font-semibold text-red-600 hover:text-red-800 transition cursor-pointer"
-					>
-						Delete
-					</button>
-				</div>
-			),
-		},
+		...(canManageStores
+			? [
+					{
+						header: "Actions",
+						key: "actions",
+						align: "right",
+						render: (row) => {
+							const actions = [];
+							if (canEditStore) {
+								actions.push(
+									<button
+										key="edit"
+										type="button"
+										onClick={() => handleOpenEditModal(row)}
+										className="text-xs font-semibold text-slate-700 hover:text-[#A41821] transition cursor-pointer"
+									>
+										Edit
+									</button>,
+								);
+							}
+							if (canDeactivateStore) {
+								actions.push(
+									<button
+										key="toggle"
+										type="button"
+										onClick={() => handleToggleActive(row)}
+										className={`text-xs font-bold transition cursor-pointer ${
+											row.active
+												? "text-slate-600 hover:text-slate-900 underline"
+												: "text-[#017C4D] hover:underline"
+										}`}
+										title={
+											row.active
+												? "Deactivate and move to Archived tab"
+												: "Reactivate and restore to Active tab"
+										}
+									>
+										{row.active ? "Deactivate" : "Activate"}
+									</button>,
+								);
+							}
+							if (canDeleteStore) {
+								actions.push(
+									<button
+										key="delete"
+										type="button"
+										onClick={() => setDeleteCandidate(row)}
+										className="text-xs font-semibold text-red-600 hover:text-red-800 transition cursor-pointer"
+									>
+										Delete
+									</button>,
+								);
+							}
+							if (!actions.length) {
+								return <span className="text-slate-300">—</span>;
+							}
+							return (
+								<div className="flex items-center justify-end gap-2.5">
+									{actions.map((action, index) => (
+										<React.Fragment key={index}>
+											{index > 0 ? <span className="text-slate-300">|</span> : null}
+											{action}
+										</React.Fragment>
+									))}
+								</div>
+							);
+						},
+					},
+				]
+			: []),
 	];
 
 	return (
@@ -289,7 +320,7 @@ export const StoresPage = () => {
 					</p>
 				</div>
 
-				<Can role={["ADMIN", "MANAGER"]}>
+				{canCreateStore ? (
 					<button
 						type="button"
 						onClick={handleOpenCreateModal}
@@ -298,7 +329,7 @@ export const StoresPage = () => {
 						<span className="text-sm">+</span>
 						Register Physical Store
 					</button>
-				</Can>
+				) : null}
 			</div>
 
 			{/* Main Content Area */}
