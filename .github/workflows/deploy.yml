@@ -87,8 +87,9 @@ jobs:
           fi
 
       # 6. ⚡ Smart Remote Execution on cPanel:
+      # - Sets memory limits to prevent cPanel OOM exit code 137
       # - Only runs npm install if Backend/package.json changed
-      # - Only runs prisma migrations if Backend/prisma/ changed
+      # - Runs Prisma generate & migrate directly with low-memory profile
       # - Only restarts server if backend changed
       - name: 🔄 Smart Server Execution & Node Restart
         if: steps.filter.outputs.backend == 'true' || steps.seed_check.outputs.should_seed == 'true' || github.event.inputs.force_all == 'true'
@@ -103,6 +104,9 @@ jobs:
           script: |
             source /home/airescad/nodevenv/biapi/22/bin/activate && cd /home/airescad/biapi
 
+            # 🛑 Prevent cPanel OOM Killer (exit status 137)
+            export NODE_OPTIONS="--max-old-space-size=384"
+
             # 1. Skip slow npm install unless dependencies actually changed
             if [ "$DEPS_CHANGED" = "true" ] || [ "$FORCE_ALL" = "true" ]; then
               echo "📦 package.json changed. Running npm install on server..."
@@ -111,11 +115,12 @@ jobs:
               echo "⚡ Dependencies unchanged. Skipping server npm install."
             fi
 
-            # 2. Skip Prisma generate/migrate unless schema changed
+            # 2. Run Prisma with memory limit & direct binary path
             if [ "$PRISMA_CHANGED" = "true" ] || [ "$DEPS_CHANGED" = "true" ] || [ "$FORCE_ALL" = "true" ]; then
               echo "🗄️ Schema changed. Running Prisma generate and migrate..."
-              npx prisma generate
-              npx prisma migrate deploy
+              ./node_modules/.bin/prisma generate
+              sleep 2
+              ./node_modules/.bin/prisma migrate deploy
             else
               echo "⚡ Prisma schema unchanged. Skipping migrations."
             fi
