@@ -605,7 +605,6 @@ export const listAudits = async ({ user, query = {} }) => {
     includeArchived,
     from,
     to,
-    search,
   } = query;
 
   const page = Math.max(1, parseInt(rawPage, 10) || 1);
@@ -653,19 +652,6 @@ export const listAudits = async ({ user, query = {} }) => {
 
   if (surveyPeriodId) {
     where.surveyPeriodId = surveyPeriodId;
-  }
-
-  const searchText = typeof search === "string" ? search.trim() : "";
-  if (searchText) {
-    where.store = {
-      ...(where.store || {}),
-      OR: [
-        { name: { contains: searchText, mode: "insensitive" } },
-        { area: { contains: searchText, mode: "insensitive" } },
-        { city: { contains: searchText, mode: "insensitive" } },
-        { competitor: { name: { contains: searchText, mode: "insensitive" } } },
-      ],
-    };
   }
 
   if (from || to) {

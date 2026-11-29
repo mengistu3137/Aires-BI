@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAudits } from "../hooks/useAudits.js";
 import { AuditCard } from "../components/AuditCard.jsx";
@@ -22,14 +22,6 @@ export const AuditListPage = () => {
 	const [page, setPage] = usePageFilter("audits", "page", 1);
 	const [storeId, setStoreId] = usePageFilter("audits", "storeId", "");
 	const [visitDate, setVisitDate] = usePageFilter("audits", "visitDate", "");
-	const [searchInput, setSearchInput] = useState(() => {
-		try {
-			return sessionStorage.getItem("aires-audits-search") || "";
-		} catch {
-			return "";
-		}
-	});
-	const [search, setSearch] = usePageFilter("audits", "search", "");
 
 	const { stores = [] } = useStores();
 	const storeOptions = useMemo(
@@ -40,13 +32,11 @@ export const AuditListPage = () => {
 		[stores],
 	);
 
-	// Queries active dispatches by default; passes status=ARCHIVED when viewing archived visits
 	const queryParams = useMemo(() => {
 		const params = {
 			page,
 			limit: 20,
 			storeId: storeId || undefined,
-			search: search || undefined,
 			from: visitDate || undefined,
 			to: visitDate || undefined,
 		};
@@ -58,14 +48,13 @@ export const AuditListPage = () => {
 			status: statusFilter || undefined,
 			includeArchived: undefined,
 		};
-	}, [statusFilter, page, storeId, visitDate, search]);
+	}, [statusFilter, page, storeId, visitDate]);
 
 	const { data, isLoading, isError, error } = useAudits(queryParams);
 
 	const audits = data?.audits || [];
 	const meta = data?.meta || { page: 1, totalPages: 1, total: 0 };
 
-	// Client-side safety filter: strictly excludes any archived assignments or inactive stores when on active view
 	const visibleAudits = useMemo(() => {
 		if (statusFilter === "ARCHIVED") {
 			return audits.filter(
@@ -77,36 +66,16 @@ export const AuditListPage = () => {
 		);
 	}, [audits, statusFilter]);
 
-	const applySearch = (event) => {
-		event.preventDefault();
-		const next = searchInput.trim();
-		try {
-			sessionStorage.setItem("aires-audits-search", next);
-		} catch {
-			/* ignore */
-		}
-		setSearch(next);
-		setPage(1);
-	};
-
 	const clearExtraFilters = () => {
 		setStoreId("");
 		setVisitDate("");
-		setSearch("");
-		setSearchInput("");
-		try {
-			sessionStorage.removeItem("aires-audits-search");
-		} catch {
-			/* ignore */
-		}
 		setPage(1);
 	};
 
-	const hasExtraFilters = Boolean(storeId || visitDate || search);
+	const hasExtraFilters = Boolean(storeId || visitDate);
 
 	return (
 		<div className="space-y-4">
-			{/* Header */}
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<div>
 					<h1 className="text-lg font-black text-slate-800">Audit visits</h1>
@@ -117,10 +86,8 @@ export const AuditListPage = () => {
 				</div>
 			</div>
 
-			{/* Summary */}
 			<AuditSummaryBar audits={visibleAudits} />
 
-			{/* Status Filters */}
 			<div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
 				{STATUS_FILTERS.map((filter) => (
 					<button
@@ -141,11 +108,7 @@ export const AuditListPage = () => {
 				))}
 			</div>
 
-			{/* Store / date / search */}
-			<form
-				onSubmit={applySearch}
-				className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-end"
-			>
+			<div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-end">
 				<label className="flex min-w-[10rem] flex-1 flex-col gap-1">
 					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
 						Store
@@ -183,46 +146,23 @@ export const AuditListPage = () => {
 					/>
 				</label>
 
-				<label className="flex min-w-[12rem] flex-[2] flex-col gap-1">
-					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-						Search
-					</span>
-					<input
-						type="search"
-						value={searchInput}
-						onChange={(event) => setSearchInput(event.target.value)}
-						placeholder="e.g. Straight Market"
-						className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#A41821]"
-					/>
-				</label>
-
-				<div className="flex items-center gap-2">
+				{hasExtraFilters ? (
 					<button
-						type="submit"
-						className="rounded-xl bg-[#A41821] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
+						type="button"
+						onClick={clearExtraFilters}
+						className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
 					>
-						Search
+						Clear
 					</button>
-					{hasExtraFilters ? (
-						<button
-							type="button"
-							onClick={clearExtraFilters}
-							className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
-						>
-							Clear
-						</button>
-					) : null}
-				</div>
-			</form>
+				) : null}
+			</div>
 
-			{/* Loading */}
 			{isLoading && (
 				<div className="flex items-center justify-center py-12">
 					<div className="h-8 w-8 animate-spin rounded-full border-4 border-[#A41821] border-t-transparent" />
 				</div>
 			)}
 
-			{/* Error */}
 			{isError && (
 				<div className="rounded-2xl border border-red-200 bg-red-50 p-4">
 					<p className="text-xs font-medium text-[#A41821]">
@@ -231,7 +171,6 @@ export const AuditListPage = () => {
 				</div>
 			)}
 
-			{/* List */}
 			{!isLoading && !isError && (
 				<>
 					{visibleAudits.length === 0 ? (
@@ -243,7 +182,7 @@ export const AuditListPage = () => {
 							}
 							description={
 								hasExtraFilters || statusFilter
-									? "No audits match the selected store, date, status, or search."
+									? "No audits match the selected store, date, or status."
 									: "Start a field audit from the active assignments page."
 							}
 							action={
@@ -274,7 +213,6 @@ export const AuditListPage = () => {
 						</div>
 					)}
 
-					{/* Pagination */}
 					{meta.totalPages > 1 && (
 						<div className="flex items-center justify-between pt-2">
 							<button
