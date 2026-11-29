@@ -113,7 +113,7 @@ export const logout = async (userId, sessionId) => {
     throw new ApiError(404, "User not found.");
   }
 
-  await closeLoginSession(sessionId);
+  await closeLoginSession(sessionId, userId);
   return { success: true };
 };
 

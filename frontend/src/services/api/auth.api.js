@@ -1,5 +1,14 @@
 import { apiClient } from "../client.js";
 
+export const logoutRequest = async (token) => {
+  const response = await apiClient.post(
+    "/auth/logout",
+    {},
+    token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+  );
+  return response.data;
+};
+
 export const loginRequest = async (credentials) => {
   const response = await apiClient.post("/auth/login", credentials);
   return response.data;

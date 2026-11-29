@@ -5,7 +5,8 @@ export const setupInterceptors = (client) => {
   client.interceptors.request.use(
     (config) => {
       const token = useAuthStore.getState().accessToken;
-      if (token) {
+      const alreadySet = config.headers?.Authorization || config.headers?.authorization;
+      if (token && !alreadySet) {
         config.headers.Authorization = `Bearer ${token}`;
       }
       return config;

@@ -18,9 +18,17 @@ export const openLoginSession = async (userId, client) => {
   });
 };
 
-export const closeLoginSession = async (sessionId) => {
-  if (!sessionId) return;
-  const session = await prisma.loginSession.findUnique({ where: { id: sessionId } });
+export const closeLoginSession = async (sessionId, userId) => {
+  let session = null;
+  if (sessionId) {
+    session = await prisma.loginSession.findUnique({ where: { id: sessionId } });
+  }
+  if (!session && userId) {
+    session = await prisma.loginSession.findFirst({
+      where: { userId, logoutAt: null },
+      orderBy: { loginAt: "desc" },
+    });
+  }
   if (!session || session.logoutAt) return;
 
   const logoutAt = new Date();
