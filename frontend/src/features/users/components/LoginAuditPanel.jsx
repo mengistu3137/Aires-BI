@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Clock, Globe, LogIn, Users } from "lucide-react";
+import { Clock, Globe, LayoutGrid, LayoutList, LogIn, Users } from "lucide-react";
 import { getLoginAuditRequest } from "@/services/api/auth.api.js";
+
+const PAGE_SIZE = 8;
 
 const ROLE_LABELS = {
 	SUPER_ADMIN: "Aires Super Admin",
@@ -49,8 +51,51 @@ const StatCard = ({ icon: Icon, label, value, hint }) => (
 	</div>
 );
 
+const SessionCard = ({ row }) => (
+	<article className="rounded-xl border border-slate-200 bg-white p-4">
+		<div className="flex items-start justify-between gap-3">
+			<div>
+				<p className="font-semibold text-slate-900">{row.name}</p>
+				<p className="text-xs text-slate-500">{ROLE_LABELS[row.role] || row.role}</p>
+			</div>
+			<span
+				className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+					row.stillSignedIn ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+				}`}
+			>
+				{formatStay(row.durationSeconds, row.stillSignedIn)}
+			</span>
+		</div>
+		<dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+			<div>
+				<dt className="text-slate-400">Signed in</dt>
+				<dd className="font-medium text-slate-700">{formatWhen(row.loginAt)}</dd>
+			</div>
+			<div>
+				<dt className="text-slate-400">Signed out</dt>
+				<dd className="font-medium text-slate-700">
+					{row.stillSignedIn ? "Still signed in" : formatWhen(row.logoutAt)}
+				</dd>
+			</div>
+			<div>
+				<dt className="text-slate-400">IP address</dt>
+				<dd className="font-mono text-slate-700">{row.ipAddress || "—"}</dd>
+			</div>
+			<div>
+				<dt className="text-slate-400">Location</dt>
+				<dd className="font-medium text-slate-700">{row.location || "—"}</dd>
+			</div>
+			<div className="col-span-2">
+				<dt className="text-slate-400">Device</dt>
+				<dd className="font-medium text-slate-700">{formatDevice(row)}</dd>
+			</div>
+		</dl>
+	</article>
+);
+
 const LoginAuditPanel = () => {
 	const [page, setPage] = useState(1);
+	const [view, setView] = useState("table");
 	const [result, setResult] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
@@ -58,7 +103,8 @@ const LoginAuditPanel = () => {
 	useEffect(() => {
 		let active = true;
 		setLoading(true);
-		getLoginAuditRequest({ page, limit: 20 })
+		setError("");
+		getLoginAuditRequest({ page, limit: PAGE_SIZE })
 			.then((response) => {
 				if (active) setResult(response.data);
 			})
@@ -88,16 +134,47 @@ const LoginAuditPanel = () => {
 			</div>
 
 			<div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-				<div className="border-b border-slate-100 px-4 py-3">
-					<h3 className="text-sm font-bold text-slate-900">Sign-in history</h3>
-					<p className="text-xs text-slate-500">Who signed in, from where, and when they signed out.</p>
+				<div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<h3 className="text-sm font-bold text-slate-900">Sign-in history</h3>
+						<p className="text-xs text-slate-500">Who signed in, from where, and when they signed out.</p>
+					</div>
+					<div className="flex w-fit rounded-xl bg-slate-100 p-1 text-xs font-bold">
+						<button
+							type="button"
+							onClick={() => setView("table")}
+							className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+								view === "table" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+							}`}
+						>
+							<LayoutList size={14} />
+							Table
+						</button>
+						<button
+							type="button"
+							onClick={() => setView("card")}
+							className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+								view === "card" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+							}`}
+						>
+							<LayoutGrid size={14} />
+							Card
+						</button>
+					</div>
 				</div>
 				{error ? <p className="px-4 py-6 text-sm text-rose-600">{error}</p> : null}
 				{loading ? <p className="px-4 py-6 text-sm text-slate-500">Loading sign-ins…</p> : null}
 				{!loading && !error && rows.length === 0 ? (
 					<p className="px-4 py-6 text-sm text-slate-500">No sign-ins have been recorded yet. The next login will appear here.</p>
 				) : null}
-				{!loading && rows.length > 0 ? (
+				{!loading && rows.length > 0 && view === "card" ? (
+					<div className="grid gap-3 p-4 sm:grid-cols-2">
+						{rows.map((row) => (
+							<SessionCard key={row.id} row={row} />
+						))}
+					</div>
+				) : null}
+				{!loading && rows.length > 0 && view === "table" ? (
 					<div className="overflow-x-auto">
 						<table className="min-w-full text-left text-sm">
 							<thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -136,27 +213,48 @@ const LoginAuditPanel = () => {
 				) : null}
 			</div>
 
-			{meta.totalPages > 1 ? (
-				<div className="flex items-center justify-between text-sm text-slate-600">
-					<button
-						type="button"
-						disabled={page <= 1}
-						onClick={() => setPage((current) => Math.max(1, current - 1))}
-						className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40"
-					>
-						Previous
-					</button>
-					<span>
-						Page {meta.page} of {meta.totalPages}
-					</span>
-					<button
-						type="button"
-						disabled={page >= meta.totalPages}
-						onClick={() => setPage((current) => current + 1)}
-						className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40"
-					>
-						Next
-					</button>
+			{!loading && !error ? (
+				<div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:flex-row">
+					<p className="text-[11px] font-semibold text-slate-500">
+						Page <span className="font-mono font-bold text-slate-700">{meta.page}</span> of{" "}
+						<span className="font-mono font-bold text-slate-700">{meta.totalPages}</span>
+						{" · "}
+						<span className="font-mono font-bold text-slate-700">{meta.total}</span> sign-ins
+					</p>
+					<div className="flex items-center gap-1.5">
+						<button
+							type="button"
+							onClick={() => setPage(1)}
+							disabled={page <= 1}
+							className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+						>
+							«
+						</button>
+						<button
+							type="button"
+							onClick={() => setPage((current) => Math.max(1, current - 1))}
+							disabled={page <= 1}
+							className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+						>
+							Previous
+						</button>
+						<button
+							type="button"
+							onClick={() => setPage((current) => current + 1)}
+							disabled={page >= meta.totalPages}
+							className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+						>
+							Next
+						</button>
+						<button
+							type="button"
+							onClick={() => setPage(meta.totalPages)}
+							disabled={page >= meta.totalPages}
+							className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+						>
+							»
+						</button>
+					</div>
 				</div>
 			) : null}
 		</div>
