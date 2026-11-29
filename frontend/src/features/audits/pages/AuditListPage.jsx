@@ -1,10 +1,11 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAudits } from "../hooks/useAudits.js";
 import { AuditCard } from "../components/AuditCard.jsx";
 import { AuditEmptyState } from "../components/AuditEmptyState.jsx";
 import { AuditSummaryBar } from "../components/AuditSummaryBar.jsx";
 import { usePageFilter } from "@/hooks/usePageFilter.js";
+import { useStores } from "@/features/survey/hooks/useStores.js";
 
 const STATUS_FILTERS = [
 	{ value: "", label: "Active Dispatches" },
@@ -19,19 +20,45 @@ export const AuditListPage = () => {
 	const navigate = useNavigate();
 	const [statusFilter, setStatusFilter] = usePageFilter("audits", "status", "");
 	const [page, setPage] = usePageFilter("audits", "page", 1);
+	const [storeId, setStoreId] = usePageFilter("audits", "storeId", "");
+	const [visitDate, setVisitDate] = usePageFilter("audits", "visitDate", "");
+	const [searchInput, setSearchInput] = useState(() => {
+		try {
+			return sessionStorage.getItem("aires-audits-search") || "";
+		} catch {
+			return "";
+		}
+	});
+	const [search, setSearch] = usePageFilter("audits", "search", "");
+
+	const { stores = [] } = useStores();
+	const storeOptions = useMemo(
+		() =>
+			[...stores].sort((a, b) =>
+				String(a.name || "").localeCompare(String(b.name || "")),
+			),
+		[stores],
+	);
 
 	// Queries active dispatches by default; passes status=ARCHIVED when viewing archived visits
 	const queryParams = useMemo(() => {
-		if (statusFilter === "ARCHIVED") {
-			return { status: "ARCHIVED", includeArchived: "true", page, limit: 20 };
-		}
-		return {
-			status: statusFilter || undefined,
-			includeArchived: undefined,
+		const params = {
 			page,
 			limit: 20,
+			storeId: storeId || undefined,
+			search: search || undefined,
+			from: visitDate || undefined,
+			to: visitDate || undefined,
 		};
-	}, [statusFilter, page]);
+		if (statusFilter === "ARCHIVED") {
+			return { ...params, status: "ARCHIVED", includeArchived: "true" };
+		}
+		return {
+			...params,
+			status: statusFilter || undefined,
+			includeArchived: undefined,
+		};
+	}, [statusFilter, page, storeId, visitDate, search]);
 
 	const { data, isLoading, isError, error } = useAudits(queryParams);
 
@@ -49,6 +76,33 @@ export const AuditListPage = () => {
 			(a) => a.assignment?.status !== "ARCHIVED" && a.store?.active !== false,
 		);
 	}, [audits, statusFilter]);
+
+	const applySearch = (event) => {
+		event.preventDefault();
+		const next = searchInput.trim();
+		try {
+			sessionStorage.setItem("aires-audits-search", next);
+		} catch {
+			/* ignore */
+		}
+		setSearch(next);
+		setPage(1);
+	};
+
+	const clearExtraFilters = () => {
+		setStoreId("");
+		setVisitDate("");
+		setSearch("");
+		setSearchInput("");
+		try {
+			sessionStorage.removeItem("aires-audits-search");
+		} catch {
+			/* ignore */
+		}
+		setPage(1);
+	};
+
+	const hasExtraFilters = Boolean(storeId || visitDate || search);
 
 	return (
 		<div className="space-y-4">
@@ -87,6 +141,80 @@ export const AuditListPage = () => {
 				))}
 			</div>
 
+			{/* Store / date / search */}
+			<form
+				onSubmit={applySearch}
+				className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-end"
+			>
+				<label className="flex min-w-[10rem] flex-1 flex-col gap-1">
+					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+						Store
+					</span>
+					<select
+						value={storeId}
+						onChange={(event) => {
+							setStoreId(event.target.value);
+							setPage(1);
+						}}
+						className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#A41821]"
+					>
+						<option value="">All stores</option>
+						{storeOptions.map((store) => (
+							<option key={store.id} value={store.id}>
+								{store.name}
+								{store.area ? ` · ${store.area}` : ""}
+							</option>
+						))}
+					</select>
+				</label>
+
+				<label className="flex min-w-[9rem] flex-col gap-1">
+					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+						Visit date
+					</span>
+					<input
+						type="date"
+						value={visitDate}
+						onChange={(event) => {
+							setVisitDate(event.target.value);
+							setPage(1);
+						}}
+						className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#A41821]"
+					/>
+				</label>
+
+				<label className="flex min-w-[12rem] flex-[2] flex-col gap-1">
+					<span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+						Search
+					</span>
+					<input
+						type="search"
+						value={searchInput}
+						onChange={(event) => setSearchInput(event.target.value)}
+						placeholder="e.g. Straight Market"
+						className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#A41821]"
+					/>
+				</label>
+
+				<div className="flex items-center gap-2">
+					<button
+						type="submit"
+						className="rounded-xl bg-[#A41821] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
+					>
+						Search
+					</button>
+					{hasExtraFilters ? (
+						<button
+							type="button"
+							onClick={clearExtraFilters}
+							className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer"
+						>
+							Clear
+						</button>
+					) : null}
+				</div>
+			</form>
+
 			{/* Loading */}
 			{isLoading && (
 				<div className="flex items-center justify-center py-12">
@@ -111,21 +239,31 @@ export const AuditListPage = () => {
 							title={
 								statusFilter === "ARCHIVED"
 									? "No archived audits found"
-									: "No active audits found"
+									: "No matching audits found"
 							}
 							description={
-								statusFilter
-									? `No audits found for filter "${statusFilter}".`
+								hasExtraFilters || statusFilter
+									? "No audits match the selected store, date, status, or search."
 									: "Start a field audit from the active assignments page."
 							}
 							action={
-								<button
-									type="button"
-									onClick={() => navigate("/progress")}
-									className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
-								>
-									Go to assignments
-								</button>
+								hasExtraFilters ? (
+									<button
+										type="button"
+										onClick={clearExtraFilters}
+										className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
+									>
+										Clear filters
+									</button>
+								) : (
+									<button
+										type="button"
+										onClick={() => navigate("/progress")}
+										className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
+									>
+										Go to assignments
+									</button>
+								)
 							}
 						/>
 					) : (
