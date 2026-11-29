@@ -27,9 +27,11 @@ const RoleSelectOptions = ({ includeSuperAdmin }) => (
 			{includeSuperAdmin ? <option value="SUPER_ADMIN">Aires Super Admin</option> : null}
 		</optgroup>
 		<optgroup label="Queens">
-			<option value="QUEENS_GM">General Manager</option>
 			<option value="MANAGER">Queens Admin</option>
-			<option value="QUEENS_ANALYST">Queens Analyst</option>
+			<option value="QUEENS_MARKETING">Marketing</option>
+			<option value="QUEENS_PURCHASING">Purchasing</option>
+			<option value="QUEENS_PRICE_CONTROLLER">Price Controller</option>
+			<option value="QUEENS_SOURCING">Sourcing</option>
 		</optgroup>
 	</>
 );
@@ -46,9 +48,11 @@ const PRIVILEGE_GROUPS = [
 	{
 		label: "Queens",
 		roles: [
-			{ id: "QUEENS_GM", label: "General Manager" },
 			{ id: "MANAGER", label: "Queens Admin" },
-			{ id: "QUEENS_ANALYST", label: "Queens Analyst" },
+			{ id: "QUEENS_MARKETING", label: "Marketing" },
+			{ id: "QUEENS_PURCHASING", label: "Purchasing" },
+			{ id: "QUEENS_PRICE_CONTROLLER", label: "Price Controller" },
+			{ id: "QUEENS_SOURCING", label: "Sourcing" },
 		],
 	},
 ];
@@ -399,15 +403,19 @@ export const UsersPage = () => {
 			return { label: "Aires Admin", style: "bg-slate-800 text-white" };
 		if (r === "AIRES_ANALYST")
 			return { label: "Aires Analyst", style: "bg-slate-100 text-slate-800 border border-slate-200" };
-		if (r === "QUEENS_GM")
-			return { label: "General Manager", style: "bg-emerald-700 text-white" };
 		if (r === "MANAGER")
 			return {
 				label: "Queens Admin",
 				style: "bg-emerald-50 text-[#017C4D] border border-emerald-200",
 			};
-		if (r === "QUEENS_ANALYST")
-			return { label: "Queens Analyst", style: "bg-emerald-50 text-emerald-800 border border-emerald-100" };
+		if (r === "QUEENS_MARKETING")
+			return { label: "Marketing", style: "bg-emerald-50 text-emerald-800 border border-emerald-100" };
+		if (r === "QUEENS_PURCHASING")
+			return { label: "Purchasing", style: "bg-emerald-50 text-emerald-800 border border-emerald-100" };
+		if (r === "QUEENS_PRICE_CONTROLLER")
+			return { label: "Price Controller", style: "bg-emerald-50 text-emerald-800 border border-emerald-100" };
+		if (r === "QUEENS_SOURCING")
+			return { label: "Sourcing", style: "bg-emerald-50 text-emerald-800 border border-emerald-100" };
 		return {
 			label: "Field Auditor",
 			style: "bg-blue-50 text-blue-700 border border-blue-200",

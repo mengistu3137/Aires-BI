@@ -39,7 +39,16 @@ import { AlertsPage } from "@/features/alerts/pages/AlertsPage.jsx";
 import { AlertDetailPage } from "@/features/alerts/pages/AlertDetailPage.jsx";
 import { MainLayout } from "@/components/MainLayout.jsx";
 
-const OFFICE = ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"];
+const OFFICE = [
+	"SUPER_ADMIN",
+	"ADMIN",
+	"AIRES_ANALYST",
+	"MANAGER",
+	"QUEENS_MARKETING",
+	"QUEENS_PURCHASING",
+	"QUEENS_PRICE_CONTROLLER",
+	"QUEENS_SOURCING",
+];
 const WITH_FIELD = [...OFFICE, "FIELD_AUDITOR"];
 
 const ProtectedRoute = ({ children, allowedRoles }) => {

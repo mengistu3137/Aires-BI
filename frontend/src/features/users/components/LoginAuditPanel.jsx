@@ -44,9 +44,11 @@ const ROLE_LABELS = {
 	ADMIN: "Aires Admin",
 	AIRES_ANALYST: "Aires Analyst",
 	FIELD_AUDITOR: "Field Auditor",
-	QUEENS_GM: "General Manager",
 	MANAGER: "Queens Admin",
-	QUEENS_ANALYST: "Queens Analyst",
+	QUEENS_MARKETING: "Marketing",
+	QUEENS_PURCHASING: "Purchasing",
+	QUEENS_PRICE_CONTROLLER: "Price Controller",
+	QUEENS_SOURCING: "Sourcing",
 };
 
 const formatWhen = (value) => {

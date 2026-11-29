@@ -5,9 +5,11 @@ export const ROLES = [
   "ADMIN",
   "AIRES_ANALYST",
   "FIELD_AUDITOR",
-  "QUEENS_GM",
   "MANAGER",
-  "QUEENS_ANALYST",
+  "QUEENS_MARKETING",
+  "QUEENS_PURCHASING",
+  "QUEENS_PRICE_CONTROLLER",
+  "QUEENS_SOURCING",
 ];
 
 export const createUserSchema = z

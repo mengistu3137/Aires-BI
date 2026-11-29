@@ -13,6 +13,17 @@ import {
 } from "lucide-react";
 import { canRoleViewPage } from "@/permissions/permissions.js";
 
+const QUEENS_STAFF = [
+  "MANAGER",
+  "QUEENS_MARKETING",
+  "QUEENS_PURCHASING",
+  "QUEENS_PRICE_CONTROLLER",
+  "QUEENS_SOURCING",
+];
+
+const OFFICE = ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", ...QUEENS_STAFF];
+const WITH_FIELD = [...OFFICE, "FIELD_AUDITOR"];
+
 export const NAVIGATION = [
   {
     id: "dashboard",
@@ -20,7 +31,7 @@ export const NAVIGATION = [
     path: "/dashboard",
     icon: LayoutDashboard,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "progress",
@@ -28,7 +39,7 @@ export const NAVIGATION = [
     path: "/progress",
     icon: TrendingUp,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "products",
@@ -36,7 +47,7 @@ export const NAVIGATION = [
     path: "/products",
     icon: Package,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "stores",
@@ -44,7 +55,7 @@ export const NAVIGATION = [
     path: "/stores",
     icon: Store,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "audits",
@@ -52,7 +63,7 @@ export const NAVIGATION = [
     path: "/audits",
     icon: ShieldCheck,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "FIELD_AUDITOR", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: WITH_FIELD,
   },
   {
     id: "observations",
@@ -60,7 +71,7 @@ export const NAVIGATION = [
     path: "/observations",
     icon: Eye,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "queens-prices",
@@ -68,7 +79,7 @@ export const NAVIGATION = [
     path: "/queens-prices",
     icon: Crown,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "price-analysis",
@@ -76,7 +87,7 @@ export const NAVIGATION = [
     path: "/price-analysis",
     icon: BarChart3,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "alerts",
@@ -84,7 +95,7 @@ export const NAVIGATION = [
     path: "/alerts",
     icon: Bell,
     iconSize: 18,
-    roles: ["SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"],
+    roles: OFFICE,
   },
   {
     id: "users",

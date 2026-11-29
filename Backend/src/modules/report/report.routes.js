@@ -46,13 +46,29 @@ router.get(
 
 router.get(
   "/intelligence/draft",
-  restrictTo("ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"),
+  restrictTo(
+    "ADMIN",
+    "AIRES_ANALYST",
+    "MANAGER",
+    "QUEENS_MARKETING",
+    "QUEENS_PURCHASING",
+    "QUEENS_PRICE_CONTROLLER",
+    "QUEENS_SOURCING",
+  ),
   observationReportController.draftIntelligenceNotesHandler,
 );
 
 router.post(
   "/intelligence",
-  restrictTo("ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"),
+  restrictTo(
+    "ADMIN",
+    "AIRES_ANALYST",
+    "MANAGER",
+    "QUEENS_MARKETING",
+    "QUEENS_PURCHASING",
+    "QUEENS_PRICE_CONTROLLER",
+    "QUEENS_SOURCING",
+  ),
   observationReportController.downloadIntelligenceReport,
 );
 

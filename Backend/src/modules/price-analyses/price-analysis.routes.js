@@ -25,7 +25,15 @@ router.get(
 
 router.get(
   "/export/excel",
-  restrictTo("ADMIN", "AIRES_ANALYST", "MANAGER", "QUEENS_GM", "QUEENS_ANALYST"),
+  restrictTo(
+    "ADMIN",
+    "AIRES_ANALYST",
+    "MANAGER",
+    "QUEENS_MARKETING",
+    "QUEENS_PURCHASING",
+    "QUEENS_PRICE_CONTROLLER",
+    "QUEENS_SOURCING",
+  ),
   priceAnalysisController.exportPriceAnalysisExcel,
 );
 router.get(
@@ -56,7 +64,15 @@ router.post(
 // Queens Admin submits request -> Real-time alert dispatched to Aires Admin
 router.post(
   "/request-recalculation",
-  restrictTo("SUPER_ADMIN", "ADMIN", "AIRES_ANALYST", "MANAGER"),
+  restrictTo(
+    "SUPER_ADMIN",
+    "ADMIN",
+    "AIRES_ANALYST",
+    "MANAGER",
+    "QUEENS_PURCHASING",
+    "QUEENS_PRICE_CONTROLLER",
+    "QUEENS_SOURCING",
+  ),
   validate(requestRecalculationSchema, "body"),
   priceAnalysisController.requestRecalculation,
 );
@@ -81,7 +97,7 @@ router.post(
 // 1-Click Recommended Price Adjustment
 router.post(
   "/apply-recommendation/:id",
-  restrictTo("ADMIN", "MANAGER", "QUEENS_GM"),
+  restrictTo("ADMIN", "MANAGER", "QUEENS_PURCHASING", "QUEENS_PRICE_CONTROLLER", "QUEENS_SOURCING"),
   validate(priceAnalysisIdParamSchema, "params"),
   priceAnalysisController.applyRecommendedPrice,
 );
