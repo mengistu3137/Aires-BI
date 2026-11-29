@@ -24,6 +24,16 @@ export const getLoginAuditRequest = async ({ page = 1, limit = 20 } = {}) => {
   return response.data;
 };
 
+export const getLoginSessionActivityRequest = async (sessionId) => {
+  const response = await apiClient.get(`/auth/login-audit/${sessionId}`);
+  return response.data;
+};
+
+export const recordPageActivityRequest = async ({ action, path }) => {
+  const response = await apiClient.post("/auth/activity", { action, path });
+  return response.data;
+};
+
 export const changePasswordRequest = async ({ currentPassword, newPassword }) => {
   const response = await apiClient.post("/auth/change-password", {
     currentPassword,

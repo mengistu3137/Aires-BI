@@ -1,6 +1,41 @@
 import React, { useEffect, useState } from "react";
 import { Clock, Globe, LayoutGrid, LayoutList, LogIn, Users } from "lucide-react";
-import { getLoginAuditRequest } from "@/services/api/auth.api.js";
+import { getLoginAuditRequest, getLoginSessionActivityRequest } from "@/services/api/auth.api.js";
+
+const AVATAR_COLORS = ["#A41821", "#017C4D", "#1e293b", "#b45309", "#1d4ed8", "#7c3aed"];
+
+const initialsFor = (name) => {
+	const parts = String(name || "?").trim().split(/\s+/).slice(0, 2);
+	return parts.map((part) => part[0] || "").join("").toUpperCase();
+};
+
+const colorFor = (name) => {
+	let hash = 0;
+	for (const char of String(name || "")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+};
+
+const UserAvatar = ({ name, onClick }) => {
+	const face = (
+		<span
+			className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+			style={{ backgroundColor: colorFor(name) }}
+		>
+			{initialsFor(name)}
+		</span>
+	);
+	if (!onClick) return face;
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			title={`What ${name} did during this sign-in`}
+			className="rounded-full focus:outline-none focus:ring-2 focus:ring-[#A41821]/40"
+		>
+			{face}
+		</button>
+	);
+};
 
 const PAGE_SIZE = 8;
 
@@ -51,12 +86,26 @@ const StatCard = ({ icon: Icon, label, value, hint }) => (
 	</div>
 );
 
-const SessionCard = ({ row }) => (
-	<article className="rounded-xl border border-slate-200 bg-white p-4">
+const SessionCard = ({ row, onOpen }) => (
+	<article
+		role="button"
+		tabIndex={0}
+		onClick={onOpen}
+		onKeyDown={(event) => {
+			if (event.key === "Enter" || event.key === " ") {
+				event.preventDefault();
+				onOpen();
+			}
+		}}
+		className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-slate-300"
+	>
 		<div className="flex items-start justify-between gap-3">
-			<div>
-				<p className="font-semibold text-slate-900">{row.name}</p>
-				<p className="text-xs text-slate-500">{ROLE_LABELS[row.role] || row.role}</p>
+			<div className="flex items-center gap-3">
+				<UserAvatar name={row.name} />
+				<div>
+					<p className="font-semibold text-slate-900">{row.name}</p>
+					<p className="text-xs text-slate-500">{ROLE_LABELS[row.role] || row.role}</p>
+				</div>
 			</div>
 			<span
 				className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
@@ -99,6 +148,21 @@ const LoginAuditPanel = () => {
 	const [result, setResult] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
+	const [selected, setSelected] = useState(null);
+	const [detail, setDetail] = useState(null);
+	const [detailLoading, setDetailLoading] = useState(false);
+	const [detailError, setDetailError] = useState("");
+
+	const openSession = (row) => {
+		setSelected(row);
+		setDetail(null);
+		setDetailError("");
+		setDetailLoading(true);
+		getLoginSessionActivityRequest(row.id)
+			.then((response) => setDetail(response.data))
+			.catch(() => setDetailError("This sign-in could not be opened."))
+			.finally(() => setDetailLoading(false));
+	};
 
 	useEffect(() => {
 		let active = true;
@@ -170,7 +234,7 @@ const LoginAuditPanel = () => {
 				{!loading && rows.length > 0 && view === "card" ? (
 					<div className="grid gap-3 p-4 sm:grid-cols-2">
 						{rows.map((row) => (
-							<SessionCard key={row.id} row={row} />
+							<SessionCard key={row.id} row={row} onOpen={() => openSession(row)} />
 						))}
 					</div>
 				) : null}
@@ -192,8 +256,19 @@ const LoginAuditPanel = () => {
 								{rows.map((row) => (
 									<tr key={row.id}>
 										<td className="px-4 py-3">
-											<p className="font-semibold text-slate-900">{row.name}</p>
-											<p className="text-xs text-slate-500">{ROLE_LABELS[row.role] || row.role}</p>
+											<div className="flex items-center gap-3">
+												<UserAvatar name={row.name} onClick={() => openSession(row)} />
+												<div>
+													<button
+														type="button"
+														onClick={() => openSession(row)}
+														className="font-semibold text-slate-900 hover:text-[#A41821]"
+													>
+														{row.name}
+													</button>
+													<p className="text-xs text-slate-500">{ROLE_LABELS[row.role] || row.role}</p>
+												</div>
+											</div>
 										</td>
 										<td className="whitespace-nowrap px-4 py-3 text-slate-700">{formatWhen(row.loginAt)}</td>
 										<td className="whitespace-nowrap px-4 py-3 text-slate-700">
@@ -254,6 +329,63 @@ const LoginAuditPanel = () => {
 						>
 							»
 						</button>
+					</div>
+				</div>
+			) : null}
+			{selected ? (
+				<div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center">
+					<div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+						<div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+							<div className="flex items-center gap-3">
+								<UserAvatar name={selected.name} />
+								<div>
+									<h2 className="text-base font-bold text-slate-900">{selected.name}</h2>
+									<p className="text-xs text-slate-500">
+										{ROLE_LABELS[selected.role] || selected.role} · {formatWhen(selected.loginAt)}
+										{selected.stillSignedIn ? " · Still signed in" : ` · Left ${formatWhen(selected.logoutAt)}`}
+									</p>
+								</div>
+							</div>
+							<button
+								type="button"
+								onClick={() => setSelected(null)}
+								className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+							>
+								Close
+							</button>
+						</div>
+						<div className="overflow-y-auto px-5 py-4">
+							{detailLoading ? <p className="text-sm text-slate-500">Loading what they did…</p> : null}
+							{detailError ? <p className="text-sm text-rose-600">{detailError}</p> : null}
+							{!detailLoading && detail && detail.activities.length === 0 ? (
+								<p className="text-sm text-slate-500">
+									Nothing was recorded for this sign-in. Pages, changes, and exports from the next visit will appear here.
+								</p>
+							) : null}
+							{detail?.activities?.length ? (
+								<ol className="space-y-3">
+									{detail.activities.map((item) => (
+										<li key={item.id} className="flex gap-3">
+											<span
+												className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+													item.kind === "EXPORT"
+														? "bg-amber-50 text-amber-700"
+														: item.kind === "CHANGE"
+															? "bg-red-50 text-[#A41821]"
+															: "bg-slate-100 text-slate-600"
+												}`}
+											>
+												{item.kind === "EXPORT" ? "Export" : item.kind === "CHANGE" ? "Change" : "Page"}
+											</span>
+											<div>
+												<p className="text-sm font-medium text-slate-800">{item.action}</p>
+												<p className="text-xs text-slate-400">{formatWhen(item.createdAt)}</p>
+											</div>
+										</li>
+									))}
+								</ol>
+							) : null}
+						</div>
 					</div>
 				</div>
 			) : null}

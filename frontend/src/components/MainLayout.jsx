@@ -8,6 +8,7 @@ import {
 	NAVIGATION,
 } from "@/app/config/navigation.js";
 import { useAuth } from "@/hooks/useAuth.js";
+import { ActivityTracker } from "@/components/ActivityTracker.jsx";
 
 export const MainLayout = () => {
 	const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -61,6 +62,7 @@ export const MainLayout = () => {
 			</div>
 
 			<PwaInstallBanner />
+			<ActivityTracker />
 		</div>
 	);
 };

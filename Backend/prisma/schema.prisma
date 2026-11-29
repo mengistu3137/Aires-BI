@@ -133,9 +133,29 @@ model LoginSession {
   deviceType      String?
   browserName     String?
   browserVersion  String?
+  activities      LoginActivity[]
 
   @@index([userId, loginAt])
   @@index([loginAt])
+}
+
+enum LoginActivityKind {
+  PAGE
+  CHANGE
+  EXPORT
+}
+
+model LoginActivity {
+  id        String            @id @default(uuid())
+  sessionId String
+  session   LoginSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  kind      LoginActivityKind
+  action    String
+  path      String?
+  createdAt DateTime          @default(now())
+
+  @@index([sessionId, createdAt])
 }
 
 model Product {
