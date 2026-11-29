@@ -23,6 +23,26 @@ router.post(
   authController.changePassword,
 );
 
+router.get(
+  "/login-audit",
+  authenticate,
+  restrictTo("SUPER_ADMIN"),
+  authController.listLoginAudit,
+);
+
+router.get(
+  "/login-audit/:sessionId",
+  authenticate,
+  restrictTo("SUPER_ADMIN"),
+  authController.getLoginSessionActivity,
+);
+
+router.post(
+  "/activity",
+  authenticate,
+  authController.recordPageActivity,
+);
+
 // POST /impersonate/:userId (Super Admin only)
 router.post(
     "/impersonate/:userId",

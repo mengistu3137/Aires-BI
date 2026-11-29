@@ -1,8 +1,12 @@
 import { authService } from "./auth.service.js";
+import { describeClient } from "./client-info.js";
+import { listSessionActivity, recordPageView } from "./login-activity.service.js";
+import ApiError from "../../utils/api-error.js";
 
 export const login = async (req, res, next) => {
   try {
-    const data = await authService.login(req.body);
+    const client = await describeClient(req);
+    const data = await authService.login(req.body, client);
     res.status(200).json({
       status: "success",
       message: "Login successful",
@@ -15,7 +19,7 @@ export const login = async (req, res, next) => {
 
 export const logout = async (req, res, next) => {
   try {
-    await authService.logout(req.user.id);
+    await authService.logout(req.user.id, req.user.sessionId);
     res.status(200).json({
       status: "success",
       message: "Logout successful. Session cleared.",
@@ -50,6 +54,49 @@ export const changePassword = async (req, res, next) => {
   }
 };
 
+export const listLoginAudit = async (req, res, next) => {
+  try {
+    const data = await authService.listLoginAudit(req.query);
+    res.status(200).json({
+      status: "success",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const recordPageActivity = async (req, res, next) => {
+  try {
+    const action = String(req.body?.action || "").trim().slice(0, 160);
+    const path = String(req.body?.path || "").trim().slice(0, 200);
+    if (!action) {
+      return next(new ApiError(400, "Say which page was opened."));
+    }
+    await recordPageView({
+      sessionId: req.user.sessionId,
+      userId: req.user.id,
+      action,
+      path,
+    });
+    res.status(201).json({ status: "success" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getLoginSessionActivity = async (req, res, next) => {
+  try {
+    const data = await listSessionActivity(req.params.sessionId);
+    if (!data) {
+      return next(new ApiError(404, "That sign-in was not found."));
+    }
+    res.status(200).json({ status: "success", data });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const impersonate = async (req, res, next) => {
   try {
     const data = await authService.impersonateUser(req.params.userId, req.user);
@@ -68,5 +115,8 @@ export const authController = {
   logout,
   getMe,
   changePassword,
+  listLoginAudit,
+  recordPageActivity,
+  getLoginSessionActivity,
   impersonate,
 };

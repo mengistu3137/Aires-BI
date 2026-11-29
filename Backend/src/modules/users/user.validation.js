@@ -1,6 +1,16 @@
 import { z } from "zod";
 
-export const ROLES = ["SUPER_ADMIN", "ADMIN", "MANAGER", "FIELD_AUDITOR"];
+export const ROLES = [
+  "SUPER_ADMIN",
+  "ADMIN",
+  "AIRES_ANALYST",
+  "FIELD_AUDITOR",
+  "MANAGER",
+  "QUEENS_MARKETING",
+  "QUEENS_PURCHASING",
+  "QUEENS_PRICE_CONTROLLER",
+  "QUEENS_SOURCING",
+];
 
 export const createUserSchema = z
   .object({

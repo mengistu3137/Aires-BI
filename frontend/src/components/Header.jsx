@@ -110,11 +110,16 @@ export const Header = ({ onToggleSidebar }) => {
 	};
 
 	const getRoleLabel = () => {
-		if (isAuditor) return "Field Auditor";
-		if (isQueensAdmin) return "Queens Admin";
 		if (isSuperAdmin) return "Aires Super Admin";
 		if (role === "ADMIN") return "Aires Admin";
-		return role?.replace("_", " ") || "Staff";
+		if (role === "AIRES_ANALYST") return "Aires Analyst";
+		if (isAuditor) return "Field Auditor";
+		if (isQueensAdmin) return "Queens Admin";
+		if (role === "QUEENS_MARKETING") return "Marketing";
+		if (role === "QUEENS_PURCHASING") return "Purchasing";
+		if (role === "QUEENS_PRICE_CONTROLLER") return "Price Controller";
+		if (role === "QUEENS_SOURCING") return "Sourcing";
+		return "Staff";
 	};
 
 	return (

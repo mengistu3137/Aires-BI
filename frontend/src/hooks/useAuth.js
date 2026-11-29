@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAuthStore } from "@/stores/auth/auth.store.js";
+import { logoutRequest } from "@/services/api/auth.api.js";
 
 export function useAuth() {
   const user = useAuthStore((state) => state.user);
@@ -19,7 +20,16 @@ export function useAuth() {
   const impersonate = useAuthStore((state) => state.impersonate);
   const stopImpersonation = useAuthStore((state) => state.stopImpersonation);
 
-  const logout = () => {
+  const logout = async () => {
+    const state = useAuthStore.getState();
+    const token = state.isImpersonating
+      ? state.impersonatorSession?.token || state.accessToken
+      : state.accessToken;
+    try {
+      if (token) await logoutRequest(token);
+    } catch {
+      // Leave the app even if the sign-out record cannot be saved.
+    }
     clearAuth();
   };
 

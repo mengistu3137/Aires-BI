@@ -121,14 +121,17 @@ jobs:
         run: |
           npx prisma validate
           npx prisma generate
-          
-          echo "🔍 Checking if schema.prisma is in sync with migrations..."
-          # If schema.prisma has changes not recorded in migrations/, this fails with code 2!
+
+          echo "🔍 Applying migrations to the CI database..."
+          npx prisma migrate deploy
+
+          echo "🔍 Checking if schema.prisma matches the applied migrations..."
+          # Prisma 7 dropped --shadow-database-url; compare the live DB to the schema instead.
+          # Exit code 2 means schema drift (model changes not covered by a migration).
           npx prisma migrate diff \
             --exit-code \
-            --from-migrations ./prisma/migrations \
-            --to-schema-datamodel ./prisma/schema.prisma \
-            --shadow-database-url "$DATABASE_URL"
+            --from-config-datasource \
+            --to-schema ./prisma/schema.prisma
 
       - name: Lint
         run: npm run lint --if-present
