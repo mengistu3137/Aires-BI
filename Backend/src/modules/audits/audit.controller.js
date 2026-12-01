@@ -26,6 +26,8 @@ export const startAudit = async (req, res, next) => {
       latitude: req.body.latitude,
       longitude: req.body.longitude,
       accuracyMeters: req.body.accuracyMeters,
+      gpsBypassed: req.body.gpsBypassed,
+      startedAt: req.body.startedAt,
     });
 
     res.status(200).json({
@@ -47,6 +49,9 @@ export const updateAudit = async (req, res, next) => {
       latitude: req.body.latitude,
       longitude: req.body.longitude,
       healToStore: req.body.healToStore,
+      startedAt: req.body.startedAt,
+      completedAt: req.body.completedAt,
+      reopen: req.body.reopen,
     });
 
     res.status(200).json({
@@ -67,7 +72,9 @@ export const completeAudit = async (req, res, next) => {
       latitude: req.body.latitude,
       longitude: req.body.longitude,
       accuracyMeters: req.body.accuracyMeters,
+      gpsBypassed: req.body.gpsBypassed,
       notes: req.body.notes,
+      completedAt: req.body.completedAt,
     });
 
     res.status(200).json({

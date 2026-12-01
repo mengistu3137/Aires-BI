@@ -214,6 +214,15 @@ export const createAuditForAssignment = async ({
   return formatAuditResponse(createdAudit);
 };
 
+const parseOptionalDate = (value, label = "date/time") => {
+  if (value === undefined || value === null || value === "") return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ApiError(400, `Invalid ${label}`);
+  }
+  return parsed;
+};
+
 export const startAudit = async ({
   auditId,
   user,
@@ -221,6 +230,7 @@ export const startAudit = async ({
   longitude,
   accuracyMeters,
   gpsBypassed = false,
+  startedAt,
 }) => {
   const audit = await prisma.audit.findUnique({
     where: { id: auditId },
@@ -256,22 +266,29 @@ export const startAudit = async ({
     });
   }
 
+  const visitStartedAt = parseOptionalDate(startedAt, "start date/time") || new Date();
+  const manualStartNote = startedAt
+    ? `[Visit start time set manually to ${visitStartedAt.toISOString()} by ${user.name || user.role}]`
+    : null;
+
   const [updatedAudit] = await prisma.$transaction([
     prisma.audit.update({
       where: { id: auditId },
       data: {
         status: "IN_PROGRESS",
-        startedAt: new Date(),
+        startedAt: visitStartedAt,
         startLatitude: hasCoords ? Number(latitude) : null,
         startLongitude: hasCoords ? Number(longitude) : null,
         startAccuracyMeters: hasCoords && accuracyMeters ? Number(accuracyMeters) : null,
         distanceFromStoreMeters: hasCoords ? distanceFromStoreMeters : null,
         gpsValid: gpsBypassed ? false : gpsValid,
-        notes: gpsBypassed
-          ? audit.notes
-            ? `${audit.notes}\n[Verification: Verified via photo proof (GPS bypassed)]`
-            : "[Verification: Verified via photo proof (GPS bypassed)]"
-          : audit.notes,
+        notes: [
+          audit.notes,
+          gpsBypassed ? "[Verification: Verified via photo proof (GPS bypassed)]" : null,
+          manualStartNote,
+        ]
+          .filter(Boolean)
+          .join("\n") || null,
       },
       include: AUDIT_INCLUDE_RELATIONS,
     }),
@@ -279,7 +296,7 @@ export const startAudit = async ({
       where: { id: audit.assignmentId },
       data: {
         status: "IN_PROGRESS",
-        startedAt: audit.assignment.startedAt ?? new Date(),
+        startedAt: audit.assignment.startedAt ?? visitStartedAt,
       },
     }),
   ]);
@@ -295,6 +312,7 @@ export const completeAudit = async ({
   accuracyMeters,
   gpsBypassed = false,
   notes,
+  completedAt,
 }) => {
   const audit = await prisma.audit.findUnique({
     where: { id: auditId },
@@ -355,6 +373,11 @@ export const completeAudit = async ({
     ? "[Completed with Photo Proof Verification]"
     : null;
 
+  const visitCompletedAt = parseOptionalDate(completedAt, "completion date/time") || new Date();
+  const manualCompleteNote = completedAt
+    ? `[Visit completion time set manually to ${visitCompletedAt.toISOString()} by ${user.name || user.role}]`
+    : null;
+
   let mergedNotes = audit.notes;
   if (notes?.trim()) {
     mergedNotes = mergedNotes ? `${mergedNotes}\n[Completion Note]: ${notes.trim()}` : notes.trim();
@@ -362,13 +385,16 @@ export const completeAudit = async ({
   if (verificationNote) {
     mergedNotes = mergedNotes ? `${mergedNotes}\n${verificationNote}` : verificationNote;
   }
+  if (manualCompleteNote) {
+    mergedNotes = mergedNotes ? `${mergedNotes}\n${manualCompleteNote}` : manualCompleteNote;
+  }
 
   const [completedAudit] = await prisma.$transaction([
     prisma.audit.update({
       where: { id: auditId },
       data: {
         status: "COMPLETED",
-        completedAt: new Date(),
+        completedAt: visitCompletedAt,
         endLatitude: parsedLat,
         endLongitude: parsedLon,
         endAccuracyMeters: parsedAccuracy,
@@ -380,30 +406,80 @@ export const completeAudit = async ({
       where: { id: audit.assignmentId },
       data: {
         status: "COMPLETED",
-        completedAt: new Date(),
+        completedAt: visitCompletedAt,
       },
     }),
   ]);
 
   return formatAuditResponse(completedAudit);
 };
-export const updateAudit = async ({ auditId, user, notes, latitude, longitude, healToStore = false }) => {
+export const updateAudit = async ({
+  auditId,
+  user,
+  notes,
+  latitude,
+  longitude,
+  healToStore = false,
+  startedAt,
+  completedAt,
+  reopen = false,
+}) => {
   const audit = await prisma.audit.findUnique({
     where: { id: auditId },
-    include: { store: true },
+    include: { store: true, assignment: true },
   });
 
   if (!audit) {
     throw new ApiError(404, "Audit record not found");
   }
 
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
+
   // Authorization: Admins, Managers, or the assigned Auditor can update
   if (user.role === "FIELD_AUDITOR" && audit.auditorId !== user.id) {
     throw new ApiError(403, "Access forbidden: You cannot modify another auditor's visit");
   }
 
+  if ((startedAt !== undefined || completedAt !== undefined || reopen) && !isSuperAdmin) {
+    throw new ApiError(403, "Only Super Admin can edit visit times or reopen a completed visit");
+  }
+
+  if (audit.status === "COMPLETED" && !isSuperAdmin && !healToStore && notes === undefined && latitude === undefined) {
+    throw new ApiError(403, "Completed visits can only be edited by Super Admin");
+  }
+
   const data = {};
-  if (notes !== undefined) data.notes = notes?.trim() || null;
+
+  const parsedStartedAt = startedAt !== undefined ? parseOptionalDate(startedAt, "start date/time") : undefined;
+  const parsedCompletedAt = completedAt !== undefined ? parseOptionalDate(completedAt, "completion date/time") : undefined;
+  if (parsedStartedAt) data.startedAt = parsedStartedAt;
+  if (parsedCompletedAt !== undefined) data.completedAt = parsedCompletedAt;
+
+  let workingNotes = notes !== undefined ? (notes?.trim() || null) : audit.notes;
+
+  if (reopen) {
+    if (audit.status !== "COMPLETED" && audit.status !== "NEEDS_REVIEW") {
+      throw new ApiError(409, `Cannot reopen a visit with status [${audit.status}]`);
+    }
+    data.status = "IN_PROGRESS";
+    data.completedAt = null;
+    workingNotes = [
+      workingNotes,
+      `[Visit reopened by ${user.name || "Super Admin"} for corrections]`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  } else if (parsedStartedAt || parsedCompletedAt) {
+    const timeParts = [];
+    if (parsedStartedAt) timeParts.push(`startedAt=${parsedStartedAt.toISOString()}`);
+    if (parsedCompletedAt) timeParts.push(`completedAt=${parsedCompletedAt.toISOString()}`);
+    workingNotes = [
+      workingNotes,
+      `[Visit times edited by ${user.name || "Super Admin"}: ${timeParts.join(", ")}]`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
 
   // 1-Click Heal to Store GPS Coordinates (Heals "Outside Radius" to "GPS Verified")
   if (healToStore && audit.store?.latitude && audit.store?.longitude) {
@@ -417,7 +493,7 @@ export const updateAudit = async ({ auditId, user, notes, latitude, longitude, h
     data.gpsValid = true;
 
     const healTag = `[GPS Verified: Manually aligned to store anchor coordinates by ${user.name} (${user.role})]`;
-    data.notes = audit.notes ? `${audit.notes}\n${healTag}` : healTag;
+    workingNotes = workingNotes ? `${workingNotes}\n${healTag}` : healTag;
   } else if (latitude !== undefined && longitude !== undefined && latitude !== null && longitude !== null) {
     // Manual Coordinate Adjustment
     const lat = Number(latitude);
@@ -443,7 +519,18 @@ export const updateAudit = async ({ auditId, user, notes, latitude, longitude, h
     }
 
     const editTag = `[GPS Manually Updated: Lat ${lat.toFixed(5)}, Lon ${lng.toFixed(5)} by ${user.name}]`;
-    data.notes = audit.notes ? `${audit.notes}\n${editTag}` : editTag;
+    workingNotes = workingNotes ? `${workingNotes}\n${editTag}` : editTag;
+  }
+
+  if (
+    notes !== undefined ||
+    reopen ||
+    healToStore ||
+    parsedStartedAt ||
+    parsedCompletedAt ||
+    (latitude !== undefined && longitude !== undefined && latitude !== null && longitude !== null)
+  ) {
+    data.notes = workingNotes;
   }
 
   const updatedAudit = await prisma.audit.update({
@@ -451,6 +538,26 @@ export const updateAudit = async ({ auditId, user, notes, latitude, longitude, h
     data,
     include: AUDIT_INCLUDE_RELATIONS,
   });
+
+  if (reopen && audit.assignmentId) {
+    await prisma.surveyAssignment.update({
+      where: { id: audit.assignmentId },
+      data: {
+        status: "IN_PROGRESS",
+        completedAt: null,
+      },
+    });
+  } else if (parsedStartedAt || parsedCompletedAt) {
+    const assignmentData = {};
+    if (parsedStartedAt) assignmentData.startedAt = parsedStartedAt;
+    if (parsedCompletedAt !== undefined) assignmentData.completedAt = parsedCompletedAt;
+    if (Object.keys(assignmentData).length && audit.assignmentId) {
+      await prisma.surveyAssignment.update({
+        where: { id: audit.assignmentId },
+        data: assignmentData,
+      });
+    }
+  }
 
   return formatAuditResponse(updatedAudit);
 };
