@@ -267,9 +267,6 @@ export const startAudit = async ({
   }
 
   const visitStartedAt = parseOptionalDate(startedAt, "start date/time") || new Date();
-  const manualStartNote = startedAt
-    ? `[Visit start time set manually to ${visitStartedAt.toISOString()} by ${user.name || user.role}]`
-    : null;
 
   const [updatedAudit] = await prisma.$transaction([
     prisma.audit.update({
@@ -285,7 +282,6 @@ export const startAudit = async ({
         notes: [
           audit.notes,
           gpsBypassed ? "[Verification: Verified via photo proof (GPS bypassed)]" : null,
-          manualStartNote,
         ]
           .filter(Boolean)
           .join("\n") || null,
@@ -374,9 +370,6 @@ export const completeAudit = async ({
     : null;
 
   const visitCompletedAt = parseOptionalDate(completedAt, "completion date/time") || new Date();
-  const manualCompleteNote = completedAt
-    ? `[Visit completion time set manually to ${visitCompletedAt.toISOString()} by ${user.name || user.role}]`
-    : null;
 
   let mergedNotes = audit.notes;
   if (notes?.trim()) {
@@ -384,9 +377,6 @@ export const completeAudit = async ({
   }
   if (verificationNote) {
     mergedNotes = mergedNotes ? `${mergedNotes}\n${verificationNote}` : verificationNote;
-  }
-  if (manualCompleteNote) {
-    mergedNotes = mergedNotes ? `${mergedNotes}\n${manualCompleteNote}` : manualCompleteNote;
   }
 
   const [completedAudit] = await prisma.$transaction([
@@ -420,9 +410,6 @@ export const updateAudit = async ({
   latitude,
   longitude,
   healToStore = false,
-  startedAt,
-  completedAt,
-  reopen = false,
 }) => {
   const audit = await prisma.audit.findUnique({
     where: { id: auditId },
@@ -433,53 +420,13 @@ export const updateAudit = async ({
     throw new ApiError(404, "Audit record not found");
   }
 
-  const isSuperAdmin = user.role === "SUPER_ADMIN";
-
   // Authorization: Admins, Managers, or the assigned Auditor can update
   if (user.role === "FIELD_AUDITOR" && audit.auditorId !== user.id) {
     throw new ApiError(403, "Access forbidden: You cannot modify another auditor's visit");
   }
 
-  if ((startedAt !== undefined || completedAt !== undefined || reopen) && !isSuperAdmin) {
-    throw new ApiError(403, "Only Super Admin can edit visit times or reopen a completed visit");
-  }
-
-  if (audit.status === "COMPLETED" && !isSuperAdmin && !healToStore && notes === undefined && latitude === undefined) {
-    throw new ApiError(403, "Completed visits can only be edited by Super Admin");
-  }
-
   const data = {};
-
-  const parsedStartedAt = startedAt !== undefined ? parseOptionalDate(startedAt, "start date/time") : undefined;
-  const parsedCompletedAt = completedAt !== undefined ? parseOptionalDate(completedAt, "completion date/time") : undefined;
-  if (parsedStartedAt) data.startedAt = parsedStartedAt;
-  if (parsedCompletedAt !== undefined) data.completedAt = parsedCompletedAt;
-
   let workingNotes = notes !== undefined ? (notes?.trim() || null) : audit.notes;
-
-  if (reopen) {
-    if (audit.status !== "COMPLETED" && audit.status !== "NEEDS_REVIEW") {
-      throw new ApiError(409, `Cannot reopen a visit with status [${audit.status}]`);
-    }
-    data.status = "IN_PROGRESS";
-    data.completedAt = null;
-    workingNotes = [
-      workingNotes,
-      `[Visit reopened by ${user.name || "Super Admin"} for corrections]`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-  } else if (parsedStartedAt || parsedCompletedAt) {
-    const timeParts = [];
-    if (parsedStartedAt) timeParts.push(`startedAt=${parsedStartedAt.toISOString()}`);
-    if (parsedCompletedAt) timeParts.push(`completedAt=${parsedCompletedAt.toISOString()}`);
-    workingNotes = [
-      workingNotes,
-      `[Visit times edited by ${user.name || "Super Admin"}: ${timeParts.join(", ")}]`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-  }
 
   // 1-Click Heal to Store GPS Coordinates (Heals "Outside Radius" to "GPS Verified")
   if (healToStore && audit.store?.latitude && audit.store?.longitude) {
@@ -524,10 +471,7 @@ export const updateAudit = async ({
 
   if (
     notes !== undefined ||
-    reopen ||
     healToStore ||
-    parsedStartedAt ||
-    parsedCompletedAt ||
     (latitude !== undefined && longitude !== undefined && latitude !== null && longitude !== null)
   ) {
     data.notes = workingNotes;
@@ -538,26 +482,6 @@ export const updateAudit = async ({
     data,
     include: AUDIT_INCLUDE_RELATIONS,
   });
-
-  if (reopen && audit.assignmentId) {
-    await prisma.surveyAssignment.update({
-      where: { id: audit.assignmentId },
-      data: {
-        status: "IN_PROGRESS",
-        completedAt: null,
-      },
-    });
-  } else if (parsedStartedAt || parsedCompletedAt) {
-    const assignmentData = {};
-    if (parsedStartedAt) assignmentData.startedAt = parsedStartedAt;
-    if (parsedCompletedAt !== undefined) assignmentData.completedAt = parsedCompletedAt;
-    if (Object.keys(assignmentData).length && audit.assignmentId) {
-      await prisma.surveyAssignment.update({
-        where: { id: audit.assignmentId },
-        data: assignmentData,
-      });
-    }
-  }
 
   return formatAuditResponse(updatedAudit);
 };

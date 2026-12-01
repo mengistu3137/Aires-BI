@@ -117,8 +117,11 @@ export const createObservation = async ({ auditId, user, data }) => {
     );
   }
 
-  // 4. Audit lifecycle state check: observations are collected while IN_PROGRESS
-  if (audit.status !== "IN_PROGRESS") {
+  // 4. Audit lifecycle: field collection while IN_PROGRESS; Super Admin may correct completed visits
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
+  const canRecordOnCompleted =
+    isSuperAdmin && ["COMPLETED", "NEEDS_REVIEW"].includes(audit.status);
+  if (audit.status !== "IN_PROGRESS" && !canRecordOnCompleted) {
     throw new ApiError(
       409,
       `Cannot record observations for audit in status [${audit.status}]. Audit must be IN_PROGRESS.`
@@ -154,9 +157,26 @@ export const createObservation = async ({ auditId, user, data }) => {
   }
 
   // 7. Validate capturedAt bounds against Audit timeline
-  const timestampCheck = validateCapturedAt(capturedAt, audit);
-  if (!timestampCheck.isValid) {
-    throw new ApiError(400, timestampCheck.reason);
+  // Super Admin corrections on completed visits may use "now"; clamp into the visit window.
+  let effectiveCapturedAt = capturedAt;
+  if (canRecordOnCompleted) {
+    const start = audit.startedAt ? new Date(audit.startedAt) : null;
+    const end = audit.completedAt ? new Date(audit.completedAt) : null;
+    let candidate = new Date(capturedAt);
+    if (Number.isNaN(candidate.getTime())) {
+      candidate = end || start || new Date();
+    }
+    if (end && candidate > end) candidate = end;
+    if (start && candidate < start) candidate = start;
+    if (candidate > new Date(Date.now() + 5 * 60 * 1000)) {
+      throw new ApiError(400, "Observation capturedAt cannot be in the future");
+    }
+    effectiveCapturedAt = candidate.toISOString();
+  } else {
+    const timestampCheck = validateCapturedAt(capturedAt, audit);
+    if (!timestampCheck.isValid) {
+      throw new ApiError(400, timestampCheck.reason);
+    }
   }
 
   // 8. Idempotency Check: if clientObservationId already exists, return existing (offline retry)
@@ -187,7 +207,7 @@ export const createObservation = async ({ auditId, user, data }) => {
       substituteProduct: formattedSubstitute,
       observedUnit: observedUnit || product.unit,
       packageSize,
-      capturedAt: new Date(capturedAt),
+      capturedAt: new Date(effectiveCapturedAt),
       syncStatus: "SYNCED",
       syncedAt: new Date(),
       syncAttempts: 1,
@@ -218,14 +238,29 @@ export const updateObservation = async ({ observationId, user, updates }) => {
     );
   }
 
-  // Only cancelled audits are strictly forbidden from mutation
-  if (
-    user.role === "FIELD_AUDITOR" &&
-    observation.audit.status === "CANCELLED"
-  ) {
+  const auditStatus = observation.audit.status;
+  if (auditStatus === "CANCELLED" || auditStatus === "ARCHIVED") {
     throw new ApiError(
       409,
-      "Cannot update observation: corresponding audit was CANCELLED"
+      `Cannot update observation: corresponding audit was ${auditStatus}`
+    );
+  }
+
+  // Field auditors only while the visit is in progress; Super Admin can correct completed prices
+  if (user.role === "FIELD_AUDITOR" && auditStatus !== "IN_PROGRESS") {
+    throw new ApiError(
+      409,
+      "Cannot update observation after the visit is completed. Ask a Super Admin to correct the price."
+    );
+  }
+
+  if (
+    auditStatus !== "IN_PROGRESS" &&
+    user.role !== "SUPER_ADMIN"
+  ) {
+    throw new ApiError(
+      403,
+      "Only Super Admin can edit recorded prices on a completed visit"
     );
   }
 

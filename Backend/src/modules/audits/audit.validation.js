@@ -124,7 +124,4 @@ export const updateAuditSchema = z.object({
   latitude: coordinateLatitude,
   longitude: coordinateLongitude,
   healToStore: z.boolean().optional(),
-  startedAt: optionalDateTime,
-  completedAt: optionalDateTime,
-  reopen: z.boolean().optional(),
 });

@@ -38,7 +38,7 @@ const buildClientObservationId = (auditId, productId) =>
 export const AuditObservationsPage = () => {
 	const { auditId } = useParams();
 	const navigate = useNavigate();
-	const { user } = useAuth();
+	const { user, isSuperAdmin } = useAuth();
 
 	const { data: audit, isLoading: auditLoading } = useAudit(auditId);
 	const { data, isLoading, isError, error } = useAuditObservations(auditId, {
@@ -52,9 +52,11 @@ export const AuditObservationsPage = () => {
 
 	const isAssignedAuditor = Boolean(user?.id && audit?.auditor?.id === user.id);
 	const canRecordObservations =
-		user?.role === "FIELD_AUDITOR" &&
-		isAssignedAuditor &&
-		audit?.status === "IN_PROGRESS";
+		(user?.role === "FIELD_AUDITOR" &&
+			isAssignedAuditor &&
+			audit?.status === "IN_PROGRESS") ||
+		(isSuperAdmin &&
+			["IN_PROGRESS", "COMPLETED", "NEEDS_REVIEW"].includes(audit?.status));
 
 	if (auditLoading || isLoading) {
 		return (

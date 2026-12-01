@@ -49,9 +49,6 @@ export const updateAudit = async (req, res, next) => {
       latitude: req.body.latitude,
       longitude: req.body.longitude,
       healToStore: req.body.healToStore,
-      startedAt: req.body.startedAt,
-      completedAt: req.body.completedAt,
-      reopen: req.body.reopen,
     });
 
     res.status(200).json({

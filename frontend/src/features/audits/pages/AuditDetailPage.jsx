@@ -68,10 +68,6 @@ export const AuditDetailPage = () => {
 	// Manual visit clock (optional alternative to the device timestamp)
 	const [useManualVisitTime, setUseManualVisitTime] = useState(false);
 	const [manualVisitAt, setManualVisitAt] = useState("");
-	const [editStartedAt, setEditStartedAt] = useState("");
-	const [editCompletedAt, setEditCompletedAt] = useState("");
-	const [editNotes, setEditNotes] = useState("");
-	const [reopenVisit, setReopenVisit] = useState(false);
 
 	const toDateTimeLocalValue = (iso) => {
 		if (!iso) return "";
@@ -218,45 +214,6 @@ export const AuditDetailPage = () => {
 		}
 	};
 
-	const openEditVisitModal = () => {
-		setEditStartedAt(toDateTimeLocalValue(audit?.startedAt));
-		setEditCompletedAt(toDateTimeLocalValue(audit?.completedAt));
-		setEditNotes(audit?.notes || "");
-		setReopenVisit(false);
-		if (audit?.gps?.start?.latitude) {
-			setManualLat(String(audit.gps.start.latitude));
-			setManualLng(String(audit.gps.start.longitude));
-		}
-		setActiveModal("editVisit");
-	};
-
-	const handleSuperAdminEditVisit = async () => {
-		try {
-			await updateAudit.mutateAsync({
-				auditId,
-				payload: {
-					notes: editNotes,
-					startedAt: editStartedAt ? new Date(editStartedAt).toISOString() : undefined,
-					completedAt: reopenVisit
-						? null
-						: editCompletedAt
-							? new Date(editCompletedAt).toISOString()
-							: undefined,
-					reopen: reopenVisit || undefined,
-					...(manualLat && manualLng
-						? {
-								latitude: parseFloat(manualLat),
-								longitude: parseFloat(manualLng),
-							}
-						: {}),
-				},
-			});
-			setActiveModal(null);
-		} catch (err) {
-			toast.error(err?.message || "Failed to update visit");
-		}
-	};
-
 	// 1-Click Heal Audit GPS Location (Heals "Outside Radius" to "GPS Verified")
 	const handleHealGpsLocation = async (useStoreAnchor = true) => {
 		try {
@@ -361,10 +318,11 @@ export const AuditDetailPage = () => {
 		(isAssignedAuditor &&
 			user?.role === "FIELD_AUDITOR" &&
 			audit.status === "IN_PROGRESS") ||
-		(isSuperAdmin && audit.status === "IN_PROGRESS");
+		(isSuperAdmin &&
+			["IN_PROGRESS", "COMPLETED", "NEEDS_REVIEW"].includes(audit.status));
 	const canViewObservations = user?.role !== "FIELD_AUDITOR";
-	const canEditCompletedVisit =
-		isSuperAdmin && ["COMPLETED", "NEEDS_REVIEW", "IN_PROGRESS"].includes(audit.status);
+	const canEditCompletedPrices =
+		isSuperAdmin && ["COMPLETED", "NEEDS_REVIEW"].includes(audit.status);
 
 	const hasPhotoProof = (audit.evidencePhotos?.length || 0) > 0;
 	const canHealGps = canReviewAudits;
@@ -413,7 +371,7 @@ export const AuditDetailPage = () => {
 						onClick={() => navigate(`/audits/${audit.id}/observations`)}
 						className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#A41821] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#7F1219]"
 					>
-						Manage Observations
+						{canEditCompletedPrices ? "Edit Prices" : "Manage Observations"}
 					</button>
 				)}
 
@@ -436,16 +394,6 @@ export const AuditDetailPage = () => {
 						className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
 					>
 						Edit Notes
-					</button>
-				)}
-
-				{canEditCompletedVisit && (
-					<button
-						type="button"
-						onClick={openEditVisitModal}
-						className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-700"
-					>
-						Edit Visit
 					</button>
 				)}
 
@@ -495,9 +443,11 @@ export const AuditDetailPage = () => {
 								onClick={() => navigate(`/audits/${audit.id}/observations`)}
 								className="text-xs font-semibold text-[#A41821] hover:underline cursor-pointer"
 							>
-								{canManageObservations
-									? "Manage observations"
-									: "View all observations"}
+								{canEditCompletedPrices
+									? "Edit prices"
+									: canManageObservations
+										? "Manage observations"
+										: "View all observations"}
 							</button>
 						)}
 					</div>
@@ -517,7 +467,7 @@ export const AuditDetailPage = () => {
 										onClick={() => navigate(`/audits/${audit.id}/observations`)}
 										className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
 									>
-										Start observations
+										{canEditCompletedPrices ? "Edit prices" : "Start observations"}
 									</button>
 								) : null
 							}
@@ -533,9 +483,11 @@ export const AuditDetailPage = () => {
 								{audit.observationsCount === 1 ? "" : "s"} recorded
 							</p>
 							<p className="mt-1 text-xs text-slate-500">
-								{canManageObservations
-									? "Tap to continue collecting or review"
-									: "Tap to view the observation details"}
+								{canEditCompletedPrices
+									? "Tap to correct recorded prices"
+									: canManageObservations
+										? "Tap to continue collecting or review"
+										: "Tap to view the observation details"}
 							</p>
 						</button>
 					)}
@@ -1196,122 +1148,6 @@ export const AuditDetailPage = () => {
 				</Modal>
 			)}
 
-			{/* Super Admin: Edit completed / in-progress visit times & reopen */}
-			{activeModal === "editVisit" && (
-				<Modal title="Edit Visit (Super Admin)" onClose={() => setActiveModal(null)}>
-					<div className="space-y-3 text-xs">
-						<p className="text-slate-600">
-							Correct audit start/completion times, notes, GPS, or reopen a completed
-							visit for further observation edits.
-						</p>
-
-						<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-							<div>
-								<label className="block text-[10px] font-bold text-slate-500 mb-1">
-									Started at
-								</label>
-								<input
-									type="datetime-local"
-									value={editStartedAt}
-									onChange={(e) => setEditStartedAt(e.target.value)}
-									className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs focus:border-slate-800 outline-hidden"
-								/>
-							</div>
-							<div>
-								<label className="block text-[10px] font-bold text-slate-500 mb-1">
-									Completed at
-								</label>
-								<input
-									type="datetime-local"
-									value={editCompletedAt}
-									onChange={(e) => setEditCompletedAt(e.target.value)}
-									disabled={reopenVisit}
-									className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs focus:border-slate-800 outline-hidden disabled:opacity-50"
-								/>
-							</div>
-						</div>
-
-						<div className="grid grid-cols-2 gap-2">
-							<div>
-								<label className="block text-[10px] font-bold text-slate-500 mb-1">
-									Latitude (optional)
-								</label>
-								<input
-									type="number"
-									step="0.000001"
-									value={manualLat}
-									onChange={(e) => setManualLat(e.target.value)}
-									placeholder="e.g. 9.03045"
-									className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs outline-hidden"
-								/>
-							</div>
-							<div>
-								<label className="block text-[10px] font-bold text-slate-500 mb-1">
-									Longitude (optional)
-								</label>
-								<input
-									type="number"
-									step="0.000001"
-									value={manualLng}
-									onChange={(e) => setManualLng(e.target.value)}
-									placeholder="e.g. 38.75210"
-									className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs outline-hidden"
-								/>
-							</div>
-						</div>
-
-						<div>
-							<label className="block text-[10px] font-bold text-slate-500 mb-1">
-								Notes
-							</label>
-							<textarea
-								rows={3}
-								value={editNotes}
-								onChange={(e) => setEditNotes(e.target.value)}
-								className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs focus:border-slate-800 focus:bg-white outline-hidden"
-							/>
-						</div>
-
-						{(audit.status === "COMPLETED" || audit.status === "NEEDS_REVIEW") && (
-							<label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 cursor-pointer">
-								<input
-									type="checkbox"
-									checked={reopenVisit}
-									onChange={(e) => setReopenVisit(e.target.checked)}
-									className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#A41821] focus:ring-[#A41821]"
-								/>
-								<div>
-									<span className="font-bold text-amber-900 block">
-										Reopen visit for corrections
-									</span>
-									<span className="text-[11px] text-amber-800">
-										Sets status back to In Progress and clears completion time so
-										observations can be edited again.
-									</span>
-								</div>
-							</label>
-						)}
-
-						<div className="mt-2 flex justify-end gap-2">
-							<button
-								type="button"
-								onClick={() => setActiveModal(null)}
-								className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-							>
-								Cancel
-							</button>
-							<button
-								type="button"
-								onClick={handleSuperAdminEditVisit}
-								disabled={updateAudit.isPending}
-								className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
-							>
-								{updateAudit.isPending ? "Saving..." : "Save Changes"}
-							</button>
-						</div>
-					</div>
-				</Modal>
-			)}
 		</div>
 	);
 };
