@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useDashboard } from "../hooks/useDashboard.js";
 import { useAuth } from "@/hooks/useAuth.js";
@@ -20,8 +20,22 @@ import { hasPermission, PERMISSIONS } from "@/permissions/permissions.js";
 export const DashboardPage = () => {
   const { role } = useAuth();
   const isAuditor = role === "FIELD_AUDITOR";
-  const canGenerateReport = hasPermission(role, PERMISSIONS.GENERATE_INTELLIGENCE_REPORT);
+  const [permissionTick, setPermissionTick] = useState(0);
+  const canGenerateReport = useMemo(
+    () => hasPermission(role, PERMISSIONS.GENERATE_INTELLIGENCE_REPORT),
+    [role, permissionTick],
+  );
   const [reportOpen, setReportOpen] = useState(false);
+
+  useEffect(() => {
+    const refresh = () => setPermissionTick((n) => n + 1);
+    window.addEventListener("permissions_updated", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("permissions_updated", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const surveyPeriodId = searchParams.get("surveyPeriodId") || "";

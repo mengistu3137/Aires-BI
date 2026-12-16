@@ -44,31 +44,16 @@ router.get(
   observationReportController.downloadPdfReport,
 );
 
+// Super Admin always passes restrictTo; other roles need an explicit grant later via server privileges.
 router.get(
   "/intelligence/draft",
-  restrictTo(
-    "ADMIN",
-    "AIRES_ANALYST",
-    "MANAGER",
-    "QUEENS_MARKETING",
-    "QUEENS_PURCHASING",
-    "QUEENS_PRICE_CONTROLLER",
-    "QUEENS_SOURCING",
-  ),
+  restrictTo("SUPER_ADMIN"),
   observationReportController.draftIntelligenceNotesHandler,
 );
 
 router.post(
   "/intelligence",
-  restrictTo(
-    "ADMIN",
-    "AIRES_ANALYST",
-    "MANAGER",
-    "QUEENS_MARKETING",
-    "QUEENS_PURCHASING",
-    "QUEENS_PRICE_CONTROLLER",
-    "QUEENS_SOURCING",
-  ),
+  restrictTo("SUPER_ADMIN"),
   observationReportController.downloadIntelligenceReport,
 );
 

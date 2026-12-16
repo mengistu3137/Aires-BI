@@ -89,7 +89,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.RUN_ANALYSIS_MODELS,
         PERMISSIONS.MANAGE_AUDITORS,
         PERMISSIONS.EDIT_BENCHMARKS,
-        PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.CREATE_PRODUCT,
         PERMISSIONS.EDIT_PRODUCT,
         PERMISSIONS.DELETE_PRODUCT,
@@ -110,7 +109,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.VIEW_DASHBOARD,
         PERMISSIONS.VIEW_FIELD_PROGRESS,
         PERMISSIONS.RUN_ANALYSIS_MODELS,
-        PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.EXPORT_DATA,
         PERMISSIONS.REQUEST_RECALCULATION,
     ],
@@ -125,13 +123,11 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.CREATE_CLIENT_USERS,
         PERMISSIONS.FINAL_QC_APPROVAL,
         PERMISSIONS.RUN_ANALYSIS_MODELS,
-        PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.VIEW_ASSIGNMENT,
     ],
     QUEENS_MARKETING: [
         PERMISSIONS.VIEW_DASHBOARD,
         PERMISSIONS.VIEW_FIELD_PROGRESS,
-        PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.EXPORT_DATA,
     ],
     QUEENS_PURCHASING: [
@@ -144,7 +140,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     QUEENS_PRICE_CONTROLLER: [
         PERMISSIONS.VIEW_DASHBOARD,
         PERMISSIONS.VIEW_FIELD_PROGRESS,
-        PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
         PERMISSIONS.EXPORT_DATA,
         PERMISSIONS.REQUEST_RECALCULATION,
         PERMISSIONS.RUN_ANALYSIS_MODELS,
@@ -165,7 +160,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
 
 const STORAGE_KEY = "aires_custom_role_permissions";
 const SCHEMA_KEY = "aires_permissions_schema";
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 8;
 const INTRODUCED_PRIVILEGES = [
     PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
     PERMISSIONS.CREATE_PRODUCT,
@@ -178,6 +173,18 @@ const INTRODUCED_PRIVILEGES = [
     PERMISSIONS.EDIT_STORE,
     PERMISSIONS.DEACTIVATE_STORE,
     PERMISSIONS.DELETE_STORE,
+];
+
+// Report generation is Super Admin-only by default; re-grant via Privileges if needed.
+const STRIP_REPORT_FROM_ROLES = [
+    "ADMIN",
+    "AIRES_ANALYST",
+    "MANAGER",
+    "QUEENS_MARKETING",
+    "QUEENS_PURCHASING",
+    "QUEENS_PRICE_CONTROLLER",
+    "QUEENS_SOURCING",
+    "FIELD_AUDITOR",
 ];
 
 const applyNewPrivilegeDefaults = (stored) => {
@@ -197,6 +204,12 @@ const applyNewPrivilegeDefaults = (stored) => {
         // Queens staff stay view-only on catalog writes unless Super Admin re-grants them.
         if (version < 6 && QUEENS_ROLES.includes(role)) {
             list = list.filter((permission) => !AIRES_CATALOG_WRITE.includes(permission));
+        }
+
+        if (version < 8 && STRIP_REPORT_FROM_ROLES.includes(role)) {
+            list = list.filter(
+                (permission) => permission !== PERMISSIONS.GENERATE_INTELLIGENCE_REPORT,
+            );
         }
 
         next[role] = list;
