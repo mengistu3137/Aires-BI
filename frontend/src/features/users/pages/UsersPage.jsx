@@ -150,6 +150,42 @@ const ACTION_DESCRIPTIONS = [
 	},
 ];
 
+const AVATAR_COLORS = ["#A41821", "#017C4D", "#1e293b", "#b45309", "#1d4ed8", "#7c3aed"];
+
+const initialsFor = (name) => {
+	const parts = String(name || "?").trim().split(/\s+/).slice(0, 2);
+	return parts.map((part) => part[0] || "").join("").toUpperCase();
+};
+
+const colorFor = (name) => {
+	let hash = 0;
+	for (const char of String(name || "")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+};
+
+const UserAvatar = ({ name, size = "md", onClick, title }) => {
+	const sizeClass = size === "lg" ? "h-14 w-14 text-sm" : "h-9 w-9 text-[11px]";
+	const face = (
+		<span
+			className={`flex shrink-0 items-center justify-center rounded-full font-bold text-white ${sizeClass}`}
+			style={{ backgroundColor: colorFor(name) }}
+		>
+			{initialsFor(name)}
+		</span>
+	);
+	if (!onClick) return face;
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			title={title || `Open ${name}'s details`}
+			className="rounded-full transition hover:ring-2 hover:ring-[#A41821]/30 focus:outline-none focus:ring-2 focus:ring-[#A41821]/40 cursor-pointer"
+		>
+			{face}
+		</button>
+	);
+};
+
 const LocationPermissionBadge = ({ role, permission }) => {
 	if (role !== "FIELD_AUDITOR") {
 		return (
@@ -239,6 +275,7 @@ export const UsersPage = () => {
 
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 	const [editingUser, setEditingUser] = useState(null);
+	const [selectedUser, setSelectedUser] = useState(null);
 	const [deleteCandidate, setDeleteCandidate] = useState(null);
 	const [isDeletingUser, setIsDeletingUser] = useState(false);
 	const [isImpersonatingLoading, setIsImpersonatingLoading] = useState(false);
@@ -276,6 +313,9 @@ export const UsersPage = () => {
 				updates: { active: !u.active },
 			});
 			toast.success(`User account ${u.active ? "deactivated" : "activated"}`);
+			setSelectedUser((current) =>
+				current?.id === u.id ? { ...current, active: !u.active } : current,
+			);
 		} catch {
 			// Handled in toast
 		}
@@ -537,7 +577,6 @@ export const UsersPage = () => {
 										<th className="px-4 py-3">GPS Status</th>
 										<th className="px-4 py-3">Activity</th>
 										<th className="px-4 py-3">Status</th>
-										<th className="px-4 py-3 text-right">Actions</th>
 									</tr>
 								</thead>
 								<tbody className="divide-y divide-slate-100 text-slate-700">
@@ -551,17 +590,32 @@ export const UsersPage = () => {
 												className="hover:bg-slate-50/75 transition"
 											>
 												<td className="px-4 py-3">
-													<div className="font-bold text-slate-900 flex items-center gap-1.5">
-														<span>{u.name}</span>
-														{isSelf && (
-															<span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold text-slate-700 font-mono">
-																YOU
+													<div className="flex items-center gap-3 min-w-0">
+														<UserAvatar
+															name={u.name}
+															onClick={() => setSelectedUser(u)}
+															title={`Open ${u.name}'s details and actions`}
+														/>
+														<div className="min-w-0">
+															<div className="font-bold text-slate-900 flex items-center gap-1.5">
+																<button
+																	type="button"
+																	onClick={() => setSelectedUser(u)}
+																	className="truncate text-left hover:text-[#A41821] cursor-pointer"
+																>
+																	{u.name}
+																</button>
+																{isSelf && (
+																	<span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold text-slate-700 font-mono">
+																		YOU
+																	</span>
+																)}
+															</div>
+															<span className="text-[11px] text-slate-400 block truncate">
+																{u.email || "No email assigned"}
 															</span>
-														)}
+														</div>
 													</div>
-													<span className="text-[11px] text-slate-400">
-														{u.email || "No email assigned"}
-													</span>
 												</td>
 												<td className="px-4 py-3">
 													<span
@@ -603,46 +657,6 @@ export const UsersPage = () => {
 														{u.active ? "Active" : "Inactive"}
 													</span>
 												</td>
-												<td className="px-4 py-3 text-right space-x-2">
-													{canImpersonate && !isSelf && u.active && (
-														<>
-															<button
-																type="button"
-																disabled={isImpersonatingLoading}
-																onClick={() => handleImpersonate(u)}
-																className="text-xs font-bold text-[#017C4D] hover:underline cursor-pointer disabled:opacity-40"
-																title={`Sign into Aires-BI on behalf of ${u.name}`}
-															>
-																Sign in as User
-															</button>
-															<span className="text-slate-300">|</span>
-														</>
-													)}
-
-													<button
-														type="button"
-														onClick={() => handleOpenEditModal(u)}
-														className="text-xs font-semibold text-slate-700 hover:text-[#A41821] transition cursor-pointer"
-													>
-														Edit
-													</button>
-													<span className="text-slate-300">|</span>
-													<button
-														type="button"
-														onClick={() => handleToggleActive(u)}
-														className="text-xs font-semibold text-slate-600 hover:text-slate-900 transition underline cursor-pointer"
-													>
-														{u.active ? "Deactivate" : "Activate"}
-													</button>
-													<span className="text-slate-300">|</span>
-													<button
-														type="button"
-														onClick={() => setDeleteCandidate(u)}
-														className="text-xs font-semibold text-red-600 hover:text-red-800 transition cursor-pointer"
-													>
-														Delete
-													</button>
-												</td>
 											</tr>
 										);
 									})}
@@ -658,22 +672,27 @@ export const UsersPage = () => {
 							const badge = formatRoleBadge(u.role);
 
 							return (
-								<div
+								<button
 									key={u.id}
-									className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3 transition"
+									type="button"
+									onClick={() => setSelectedUser(u)}
+									className="w-full text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3 transition hover:border-slate-300 cursor-pointer"
 								>
 									<div className="flex items-start justify-between gap-2">
-										<div className="min-w-0 flex-1">
-											<div className="font-bold text-slate-900 text-sm truncate flex items-center gap-1.5">
-												<span>{u.name}</span>
-												{isSelf && (
-													<span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold text-slate-700 font-mono">
-														YOU
-													</span>
-												)}
-											</div>
-											<div className="text-[11px] text-slate-400 truncate">
-												{u.email || "No email assigned"}
+										<div className="flex items-center gap-3 min-w-0 flex-1">
+											<UserAvatar name={u.name} />
+											<div className="min-w-0 flex-1">
+												<div className="font-bold text-slate-900 text-sm truncate flex items-center gap-1.5">
+													<span>{u.name}</span>
+													{isSelf && (
+														<span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold text-slate-700 font-mono">
+															YOU
+														</span>
+													)}
+												</div>
+												<div className="text-[11px] text-slate-400 truncate">
+													{u.email || "No email assigned"}
+												</div>
 											</div>
 										</div>
 
@@ -725,47 +744,11 @@ export const UsersPage = () => {
 									<div className="text-[11px] text-slate-500 font-medium">
 										{u.stats?.assignments || 0} assignments •{" "}
 										{u.stats?.createdAudits || 0} audits
+										<span className="ml-2 text-[#A41821] font-semibold">
+											Tap for actions →
+										</span>
 									</div>
-
-									<div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-										{canImpersonate && !isSelf && u.active ? (
-											<button
-												type="button"
-												disabled={isImpersonatingLoading}
-												onClick={() => handleImpersonate(u)}
-												className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-xs font-bold text-[#017C4D] hover:bg-emerald-100 transition cursor-pointer"
-											>
-												Sign in
-											</button>
-										) : (
-											<span />
-										)}
-
-										<div className="flex items-center gap-1.5">
-											<button
-												type="button"
-												onClick={() => handleOpenEditModal(u)}
-												className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-											>
-												Edit
-											</button>
-											<button
-												type="button"
-												onClick={() => handleToggleActive(u)}
-												className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-											>
-												{u.active ? "Deactivate" : "Activate"}
-											</button>
-											<button
-												type="button"
-												onClick={() => setDeleteCandidate(u)}
-												className="rounded-lg bg-red-50 border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-[#A41821] hover:bg-red-100 transition cursor-pointer"
-											>
-												Delete
-											</button>
-										</div>
-									</div>
-								</div>
+								</button>
 							);
 						})}
 					</div>
@@ -974,6 +957,163 @@ export const UsersPage = () => {
 								</button>
 							</div>
 						</form>
+					</div>
+				</div>
+			)}
+
+			{/* User details & actions card */}
+			{selectedUser && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 overflow-y-auto animate-in fade-in">
+					<button
+						type="button"
+						aria-label="Close user details"
+						className="absolute inset-0 cursor-default"
+						onClick={() => setSelectedUser(null)}
+					/>
+					<div className="relative w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-xl border border-slate-100 space-y-4 my-auto">
+						<div className="flex items-start justify-between gap-3">
+							<div className="flex items-center gap-3 min-w-0">
+								<UserAvatar name={selectedUser.name} size="lg" />
+								<div className="min-w-0">
+									<div className="flex items-center gap-1.5">
+										<h2 className="text-base font-bold text-slate-900 truncate">
+											{selectedUser.name}
+										</h2>
+										{selectedUser.id === currentUser?.id && (
+											<span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold text-slate-700 font-mono">
+												YOU
+											</span>
+										)}
+									</div>
+									<p className="text-[11px] text-slate-400 truncate">
+										{selectedUser.email || "No email assigned"}
+									</p>
+								</div>
+							</div>
+							<button
+								type="button"
+								onClick={() => setSelectedUser(null)}
+								className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+							>
+								✕
+							</button>
+						</div>
+
+						{(() => {
+							const badge = formatRoleBadge(selectedUser.role);
+							const isSelf = selectedUser.id === currentUser?.id;
+							return (
+								<>
+									<div className="grid grid-cols-2 gap-2.5 text-xs rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+										<div>
+											<span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+												Role
+											</span>
+											<span
+												className={`mt-1 inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold ${badge.style}`}
+											>
+												{badge.label}
+											</span>
+										</div>
+										<div>
+											<span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+												Status
+											</span>
+											<span
+												className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+													selectedUser.active
+														? "bg-emerald-50 text-[#017C4D]"
+														: "bg-slate-100 text-slate-400"
+												}`}
+											>
+												<span
+													className={`h-1.5 w-1.5 rounded-full ${
+														selectedUser.active ? "bg-[#017C4D]" : "bg-slate-400"
+													}`}
+												/>
+												{selectedUser.active ? "Active" : "Inactive"}
+											</span>
+										</div>
+										<div>
+											<span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+												Phone
+											</span>
+											<span className="mt-1 block font-mono font-semibold text-slate-700">
+												{selectedUser.phone || "—"}
+											</span>
+										</div>
+										<div>
+											<span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+												GPS Status
+											</span>
+											<div className="mt-1">
+												<LocationPermissionBadge
+													role={selectedUser.role}
+													permission={selectedUser.locationPermission}
+												/>
+											</div>
+										</div>
+										<div className="col-span-2">
+											<span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+												Activity
+											</span>
+											<span className="mt-1 block font-medium text-slate-700">
+												{selectedUser.stats?.assignments || 0} assignments ·{" "}
+												{selectedUser.stats?.createdAudits || 0} audits
+											</span>
+										</div>
+									</div>
+
+									<div className="space-y-2 border-t border-slate-100 pt-3">
+										<p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+											Actions
+										</p>
+										<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+											{canImpersonate && !isSelf && selectedUser.active && (
+												<button
+													type="button"
+													disabled={isImpersonatingLoading}
+													onClick={() => {
+														setSelectedUser(null);
+														handleImpersonate(selectedUser);
+													}}
+													className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-[#017C4D] hover:bg-emerald-100 transition cursor-pointer disabled:opacity-40 sm:col-span-2"
+												>
+													Sign in as User
+												</button>
+											)}
+											<button
+												type="button"
+												onClick={() => {
+													setSelectedUser(null);
+													handleOpenEditModal(selectedUser);
+												}}
+												className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+											>
+												Edit Profile
+											</button>
+											<button
+												type="button"
+												onClick={() => handleToggleActive(selectedUser)}
+												className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+											>
+												{selectedUser.active ? "Deactivate" : "Activate"}
+											</button>
+											<button
+												type="button"
+												onClick={() => {
+													setDeleteCandidate(selectedUser);
+													setSelectedUser(null);
+												}}
+												className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-[#A41821] hover:bg-red-100 transition cursor-pointer sm:col-span-2"
+											>
+												Delete User
+											</button>
+										</div>
+									</div>
+								</>
+							);
+						})()}
 					</div>
 				</div>
 			)}
