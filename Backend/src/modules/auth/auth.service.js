@@ -2,25 +2,17 @@ import prisma from "../../config/db.js";
 import ApiError from "../../utils/api-error.js";
 import { comparePassword, generateAuthPayload, hashPassword, sanitizeUser } from "./auth.helpers.js";
 import { closeLoginSession, listLoginAudit, openLoginSession } from "./login-session.service.js";
-import { signToken } from "../../utils/jwt.js";
 
-
-import { sanitizeUserRecord } from "../users/user.helpers.js";
-
-const cleanUser = (u) => {
-  if (typeof sanitizeUser === "function") return sanitizeUser(u);
-  if (typeof sanitizeUserRecord === "function") return sanitizeUserRecord(u);
-  const { passwordHash, ...safe } = u;
-  return safe;
-};
-
-export const impersonateUser = async (targetUserId, adminUser) => {
-  if (adminUser.role !== "SUPER_ADMIN" && adminUser.role !== "ADMIN") {
-    throw new ApiError(403, "Access forbidden: Only Aires Super Admin can sign in on behalf of users.");
+/**
+ * Super Admin opens a real session as the target user (not a limited impersonation mode).
+ */
+export const signInAsUser = async (targetUserId, adminUser, client = {}) => {
+  if (adminUser.role !== "SUPER_ADMIN") {
+    throw new ApiError(403, "Access forbidden: Only Aires Super Admin can sign in as another user.");
   }
 
   if (targetUserId === adminUser.id) {
-    throw new ApiError(400, "Cannot impersonate your own active administrator account.");
+    throw new ApiError(400, "You are already signed into this account.");
   }
 
   const targetUser = await prisma.user.findUnique({
@@ -35,22 +27,46 @@ export const impersonateUser = async (targetUserId, adminUser) => {
     throw new ApiError(400, `Cannot sign in as deactivated user [${targetUser.name}].`);
   }
 
-  const token = signToken({
-    id: targetUser.id,
-    role: targetUser.role,
-    impersonatedBy: adminUser.id,
+  // Close the Super Admin session first so Login History reflects a clean handoff.
+  if (adminUser.sessionId) {
+    await closeLoginSession(adminUser.sessionId, adminUser.id);
+  }
+
+  const session = await openLoginSession(targetUser.id, client);
+  return generateAuthPayload(targetUser, session.id);
+};
+
+/**
+ * Re-open a Super Admin session after signing in as another user.
+ * Called with the stashed Super Admin token (not the signed-in-as user token).
+ */
+export const restoreSuperAdmin = async (adminUser, client = {}) => {
+  if (adminUser.role !== "SUPER_ADMIN") {
+    throw new ApiError(403, "Access forbidden: Only Aires Super Admin can restore this session.");
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: adminUser.id },
   });
 
-  return {
-    token,
-    user: cleanUser(targetUser),
-    impersonator: {
-      id: adminUser.id,
-      name: adminUser.name,
-      role: adminUser.role,
-    },
-  };
+  if (!user) {
+    throw new ApiError(404, "Super Admin account not found.");
+  }
+
+  if (!user.active) {
+    throw new ApiError(403, "Your account has been deactivated. Contact an administrator.");
+  }
+
+  if (adminUser.sessionId) {
+    await closeLoginSession(adminUser.sessionId, adminUser.id);
+  }
+
+  const session = await openLoginSession(user.id, client);
+  return generateAuthPayload(user, session.id);
 };
+
+// Keep legacy export name for route wiring during transition
+export const impersonateUser = signInAsUser;
 
 const resolveLoginCandidates = (identifier) => {
   const clean = identifier.trim();
@@ -167,6 +183,8 @@ export const authService = {
   logout,
   getMe,
   changePassword,
-  impersonateUser,
+  signInAsUser,
+  impersonateUser: signInAsUser,
+  restoreSuperAdmin,
   listLoginAudit,
 };

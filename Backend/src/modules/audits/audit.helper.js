@@ -67,7 +67,38 @@ export const canTransitionAuditStatus = (currentStatus, targetStatus) => {
   if (!allowed) return false;
   return allowed.includes(targetStatus);
 };
-export const formatAuditResponse = (audit) => {
+
+/** Admin override tags stored in audit.notes — Super Admin only in API/UI. */
+export const SUPER_ADMIN_ONLY_NOTE_RE =
+  /\[(?:Visit times edited by|GPS Manually Updated:|GPS Verified: Manually aligned)[^\]]*\]/gi;
+
+export const extractSuperAdminOnlyNotes = (notes) => {
+  if (!notes) return [];
+  return [...String(notes).matchAll(SUPER_ADMIN_ONLY_NOTE_RE)].map((m) => m[0]);
+};
+
+export const filterAuditNotesForViewer = (notes, viewerRole) => {
+  if (!notes) return notes ?? null;
+  if (viewerRole === "SUPER_ADMIN") return notes;
+  const cleaned = String(notes)
+    .replace(SUPER_ADMIN_ONLY_NOTE_RE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned || null;
+};
+
+/**
+ * Merge a non–Super Admin notes edit without dropping Super Admin-only tags.
+ */
+export const mergeAuditNotesPreservingAdminTags = (existingNotes, nextNotes) => {
+  const adminTags = extractSuperAdminOnlyNotes(existingNotes);
+  const userPart = filterAuditNotesForViewer(nextNotes ?? "", "ADMIN") || "";
+  const parts = [userPart, ...adminTags].filter(Boolean);
+  return parts.length ? parts.join("\n") : null;
+};
+
+export const formatAuditResponse = (audit, viewerRole) => {
   if (!audit) return null;
 
   const evidencePhotos = (audit.observations || [])
@@ -94,7 +125,7 @@ export const formatAuditResponse = (audit) => {
     status: audit.status,
     startedAt: audit.startedAt,
     completedAt: audit.completedAt,
-    notes: audit.notes,
+    notes: filterAuditNotesForViewer(audit.notes, viewerRole),
     gps: {
       start:
         audit.startLatitude !== null && audit.startLatitude !== undefined

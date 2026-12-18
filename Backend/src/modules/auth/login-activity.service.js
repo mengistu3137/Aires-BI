@@ -20,6 +20,7 @@ const RULES = [
   { test: /\/price-analysis\/apply-recommendation/, methods: { POST: ["CHANGE", "Applied a recommended price"] } },
   { test: /\/price-analysis\/request-recalculation/, methods: { POST: ["CHANGE", "Requested a price recalculation"] } },
   { test: /\/impersonate/, methods: { POST: ["CHANGE", "Signed in as another user"] } },
+  { test: /\/restore-super-admin/, methods: { POST: ["CHANGE", "Returned to Super Admin"] } },
   { test: /\/auth\/change-password/, methods: { POST: ["CHANGE", "Changed their password"] } },
 ];
 

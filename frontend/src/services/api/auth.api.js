@@ -43,9 +43,24 @@ export const changePasswordRequest = async ({ currentPassword, newPassword }) =>
 };
 
 /**
- * Super Admin generates session token on behalf of a target user
+ * Super Admin opens a real login session as the target user.
  */
-export const impersonateUserRequest = async (userId) => {
+export const signInAsUserRequest = async (userId) => {
   const response = await apiClient.post(`/auth/impersonate/${userId}`);
   return response.data;
 };
+
+/**
+ * Re-open Super Admin after Sign in as User (send stashed Super Admin token).
+ */
+export const restoreSuperAdminRequest = async (adminToken) => {
+  const response = await apiClient.post(
+    "/auth/restore-super-admin",
+    {},
+    adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : undefined,
+  );
+  return response.data;
+};
+
+/** @deprecated Use signInAsUserRequest */
+export const impersonateUserRequest = signInAsUserRequest;

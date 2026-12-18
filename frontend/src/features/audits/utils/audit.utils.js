@@ -147,3 +147,18 @@ export const getGPSStatusMessage = (audit) => {
   if (audit.gps.gpsValid === true) return "Location verified";
   return `Outside radius (${formatDistance(audit.gps.distanceFromStoreMeters)})`;
 };
+
+/** Admin override tags — visible only to Super Admin. */
+const SUPER_ADMIN_ONLY_NOTE_RE =
+  /\[(?:Visit times edited by|GPS Manually Updated:|GPS Verified: Manually aligned)[^\]]*\]/gi;
+
+export const filterAuditNotesForViewer = (notes, isSuperAdmin) => {
+  if (!notes) return notes ?? null;
+  if (isSuperAdmin) return notes;
+  const cleaned = String(notes)
+    .replace(SUPER_ADMIN_ONLY_NOTE_RE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned || null;
+};

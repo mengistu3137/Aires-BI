@@ -99,10 +99,25 @@ export const getLoginSessionActivity = async (req, res, next) => {
 
 export const impersonate = async (req, res, next) => {
   try {
-    const data = await authService.impersonateUser(req.params.userId, req.user);
+    const client = await describeClient(req);
+    const data = await authService.signInAsUser(req.params.userId, req.user, client);
     res.status(200).json({
       status: "success",
-      message: `Signed in on behalf of ${data.user.name}`,
+      message: `Signed in as ${data.user.name}`,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const restoreSuperAdmin = async (req, res, next) => {
+  try {
+    const client = await describeClient(req);
+    const data = await authService.restoreSuperAdmin(req.user, client);
+    res.status(200).json({
+      status: "success",
+      message: "Returned to Super Admin session",
       data,
     });
   } catch (error) {
@@ -119,4 +134,5 @@ export const authController = {
   recordPageActivity,
   getLoginSessionActivity,
   impersonate,
+  restoreSuperAdmin,
 };

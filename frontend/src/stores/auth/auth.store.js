@@ -12,9 +12,8 @@ export const useAuthStore = create(
       // Active auditor context for field assignments
       activeAssignmentId: null,
 
-      // Impersonation state
-      impersonatorSession: null,
-      isImpersonating: false,
+      // Stashed Super Admin session so they can return after Sign in as User
+      superAdminReturnSession: null,
 
       setAuth: ({ user, token }) => {
         if (!user || !token) {
@@ -32,37 +31,28 @@ export const useAuthStore = create(
         });
       },
 
-      // Super Admin switches into target user session
-      impersonate: ({ targetUser, token, impersonator }) => {
+      /**
+       * Switch into a full session as another user while keeping Super Admin
+       * credentials available for a one-click return.
+       */
+      switchToUserSession: ({ user, token }) => {
         const state = get();
+        const returnSession =
+          state.superAdminReturnSession ||
+          (state.user?.role === "SUPER_ADMIN" && state.accessToken
+            ? { user: state.user, token: state.accessToken }
+            : null);
+
         set({
-          impersonatorSession: state.impersonatorSession || {
-            user: state.user,
-            token: state.accessToken,
-            impersonator,
-          },
-          user: targetUser,
+          superAdminReturnSession: returnSession,
+          user,
           accessToken: token,
           isAuthenticated: true,
-          isImpersonating: true,
           activeAssignmentId: null,
         });
       },
 
-      // Restores the original Super Admin session
-      stopImpersonation: () => {
-        const state = get();
-        if (!state.impersonatorSession) return;
-
-        set({
-          user: state.impersonatorSession.user,
-          accessToken: state.impersonatorSession.token,
-          impersonatorSession: null,
-          isImpersonating: false,
-          isAuthenticated: true,
-          activeAssignmentId: null,
-        });
-      },
+      clearSuperAdminReturnSession: () => set({ superAdminReturnSession: null }),
 
       setUser: (user) => set({ user }),
       setAccessToken: (accessToken) => set({ accessToken }),
@@ -79,8 +69,7 @@ export const useAuthStore = create(
           accessToken: null,
           isAuthenticated: false,
           activeAssignmentId: null,
-          impersonatorSession: null,
-          isImpersonating: false,
+          superAdminReturnSession: null,
         }),
 
       setInitialized: (isInitialized) => set({ isInitialized }),
@@ -92,8 +81,7 @@ export const useAuthStore = create(
         accessToken: state.accessToken,
         isAuthenticated: state.isAuthenticated,
         activeAssignmentId: state.activeAssignmentId,
-        impersonatorSession: state.impersonatorSession,
-        isImpersonating: state.isImpersonating,
+        superAdminReturnSession: state.superAdminReturnSession,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setInitialized(true);

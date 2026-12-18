@@ -18,9 +18,8 @@ export const Header = ({ onToggleSidebar }) => {
 		isAuditor,
 		isSuperAdmin,
 		isQueensAdmin,
-		isImpersonating,
-		impersonator,
-		stopImpersonation,
+		canReturnToSuperAdmin,
+		returnToSuperAdmin,
 		logout,
 	} = useAuth();
 
@@ -72,12 +71,20 @@ export const Header = ({ onToggleSidebar }) => {
 			isMounted = false;
 			if (typeof unsubscribe === "function") unsubscribe();
 		};
-	}, [isQueensAdmin, isAuditor, isImpersonating]);
+	}, [isQueensAdmin, isAuditor, canReturnToSuperAdmin]);
 
-	const handleExitImpersonation = () => {
-		stopImpersonation();
-		toast.success("Returned to Super Admin session");
-		navigate("/users");
+	const handleReturnToSuperAdmin = async () => {
+		const toastId = toast.loading("Returning to Super Admin...");
+		try {
+			await returnToSuperAdmin();
+			toast.success("Back as Super Admin", { id: toastId });
+			navigate("/users");
+		} catch (err) {
+			toast.error(
+				err?.response?.data?.message || err?.message || "Could not return to Super Admin",
+				{ id: toastId },
+			);
+		}
 	};
 
 	// Clicking banner: dismisses from server and navigates directly to the cycle
@@ -124,25 +131,21 @@ export const Header = ({ onToggleSidebar }) => {
 
 	return (
 		<>
-			{/* UNIVERSAL PERSISTENT EXIT IMPERSONATION BANNER */}
-			{isImpersonating && (
-				<div className="sticky top-0 z-50 flex h-10 w-full items-center justify-between border-b-2 border-amber-400 bg-amber-500 px-4 text-white shadow-md sm:px-6 animate-in slide-in-from-top-2">
-					<div className="flex items-center gap-2 text-xs font-bold truncate">
-						<span className="text-sm">⚠️</span>
+			{canReturnToSuperAdmin && (
+				<div className="sticky top-0 z-50 flex h-10 w-full items-center justify-between border-b border-slate-700 bg-slate-900 px-4 text-white shadow-md sm:px-6">
+					<div className="flex items-center gap-2 text-xs font-semibold truncate">
 						<span className="truncate">
-							Viewing platform on behalf of:{" "}
-							<strong className="underline">{user?.name}</strong> (
-							{getRoleLabel()})
-							{impersonator && ` • Impersonated by ${impersonator.name}`}
+							Signed in as{" "}
+							<strong className="font-bold">{user?.name}</strong>
+							{role ? ` (${getRoleLabel()})` : ""}
 						</span>
 					</div>
-
 					<button
 						type="button"
-						onClick={handleExitImpersonation}
-						className="rounded-lg bg-black/80 hover:bg-black px-3 py-1 text-xs font-black text-amber-300 shadow-sm transition active:scale-95 cursor-pointer flex-none ml-2"
+						onClick={handleReturnToSuperAdmin}
+						className="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1 text-xs font-bold text-white transition cursor-pointer flex-none ml-2"
 					>
-						Exit Impersonation ✕
+						Return to Super Admin
 					</button>
 				</div>
 			)}
@@ -185,7 +188,7 @@ export const Header = ({ onToggleSidebar }) => {
 			{/* Main Header */}
 			<header
 				className={`sticky ${
-					isImpersonating || recalcRequest ? "top-10" : "top-0"
+					canReturnToSuperAdmin || recalcRequest ? "top-10" : "top-0"
 				} z-30 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white px-4 shadow-xs sm:px-6`}
 			>
 				<div className="flex items-center gap-3">

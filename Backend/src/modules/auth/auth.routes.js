@@ -43,12 +43,20 @@ router.post(
   authController.recordPageActivity,
 );
 
-// POST /impersonate/:userId (Super Admin only)
+// POST /impersonate/:userId — Super Admin opens a real session as that user
 router.post(
     "/impersonate/:userId",
     authenticate,
-    restrictTo("SUPER_ADMIN", "ADMIN"), // ← Allows both Aires Super Admin and Operations Admin
+    restrictTo("SUPER_ADMIN"),
     authController.impersonate
+);
+
+// POST /restore-super-admin — reopen Super Admin after sign-in-as (stashed admin token)
+router.post(
+    "/restore-super-admin",
+    authenticate,
+    restrictTo("SUPER_ADMIN"),
+    authController.restoreSuperAdmin
 );
 
 export default router;

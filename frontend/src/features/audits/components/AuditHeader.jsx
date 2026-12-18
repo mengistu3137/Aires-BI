@@ -3,10 +3,13 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AuditStatusBanner } from "./AuditStatusBanner.jsx";
 import { AuditGPSStatus } from "./AuditGPSStatus.jsx";
-import { formatDateTime, formatDate } from "../utils/audit.utils.js";
+import { formatDateTime, formatDate, filterAuditNotesForViewer } from "../utils/audit.utils.js";
+import { useAuth } from "@/hooks/useAuth.js";
 
 export const AuditHeader = ({ audit, onBack }) => {
 	const navigate = useNavigate();
+	const { isSuperAdmin } = useAuth();
+	const visibleNotes = filterAuditNotesForViewer(audit?.notes, isSuperAdmin);
 
 	const handleBack = () => {
 		if (onBack) {
@@ -302,14 +305,14 @@ export const AuditHeader = ({ audit, onBack }) => {
 				<AuditGPSStatus audit={audit} />
 			</div>
 
-			{/* Notes */}
-			{audit.notes && (
+			{/* Notes — admin override tags (manual times / GPS) only for Super Admin */}
+			{visibleNotes && (
 				<div className="mt-4 rounded-xl bg-slate-50 p-3">
 					<p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
 						Notes
 					</p>
 					<p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">
-						{audit.notes}
+						{visibleNotes}
 					</p>
 				</div>
 			)}

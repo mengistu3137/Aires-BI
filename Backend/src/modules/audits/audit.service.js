@@ -5,6 +5,7 @@ import {
   isWithinAuditRadius,
   canTransitionAuditStatus,
   formatAuditResponse,
+  mergeAuditNotesPreservingAdminTags,
 } from "./audit.helper.js";
 
 const AUDIT_INCLUDE_RELATIONS = {
@@ -196,7 +197,7 @@ export const createAuditForAssignment = async ({
 
   if (existingActiveAudit) {
     // Idempotent recovery for offline retries
-    return formatAuditResponse(existingActiveAudit);
+    return formatAuditResponse(existingActiveAudit, user.role);
   }
 
   const createdAudit = await prisma.audit.create({
@@ -211,7 +212,7 @@ export const createAuditForAssignment = async ({
     include: AUDIT_INCLUDE_RELATIONS,
   });
 
-  return formatAuditResponse(createdAudit);
+  return formatAuditResponse(createdAudit, user.role);
 };
 
 const parseOptionalDate = (value, label = "date/time") => {
@@ -297,7 +298,7 @@ export const startAudit = async ({
     }),
   ]);
 
-  return formatAuditResponse(updatedAudit);
+  return formatAuditResponse(updatedAudit, user.role);
 };
 
 export const completeAudit = async ({
@@ -401,7 +402,7 @@ export const completeAudit = async ({
     }),
   ]);
 
-  return formatAuditResponse(completedAudit);
+  return formatAuditResponse(completedAudit, user.role);
 };
 export const updateAudit = async ({
   auditId,
@@ -426,7 +427,12 @@ export const updateAudit = async ({
   }
 
   const data = {};
-  let workingNotes = notes !== undefined ? (notes?.trim() || null) : audit.notes;
+  let workingNotes =
+    notes === undefined
+      ? audit.notes
+      : user.role === "SUPER_ADMIN"
+        ? notes?.trim() || null
+        : mergeAuditNotesPreservingAdminTags(audit.notes, notes);
 
   // 1-Click Heal to Store GPS Coordinates (Heals "Outside Radius" to "GPS Verified")
   if (healToStore && audit.store?.latitude && audit.store?.longitude) {
@@ -483,7 +489,7 @@ export const updateAudit = async ({
     include: AUDIT_INCLUDE_RELATIONS,
   });
 
-  return formatAuditResponse(updatedAudit);
+  return formatAuditResponse(updatedAudit, user.role);
 };
 
 
@@ -535,7 +541,7 @@ export const cancelAudit = async ({ auditId, user, reason }) => {
     }),
   ]);
 
-  return formatAuditResponse(cancelledAudit);
+  return formatAuditResponse(cancelledAudit, user.role);
 };
 
 /**
@@ -571,7 +577,7 @@ export const markAuditNeedsReview = async ({ auditId, user, reviewNote }) => {
     include: AUDIT_INCLUDE_RELATIONS,
   });
 
-  return formatAuditResponse(updatedAudit);
+  return formatAuditResponse(updatedAudit, user.role);
 };
 
 /**
@@ -594,7 +600,7 @@ export const getAuditById = async ({ auditId, user }) => {
     );
   }
 
-  return formatAuditResponse(audit);
+  return formatAuditResponse(audit, user.role);
 };
 
 /**
@@ -618,7 +624,7 @@ export const getCurrentAudit = async (user) => {
   const inProgressAudit = activeAudits.find((a) => a.status === "IN_PROGRESS");
   const selectedAudit = inProgressAudit || activeAudits[0];
 
-  return formatAuditResponse(selectedAudit);
+  return formatAuditResponse(selectedAudit, user.role);
 };
 
 /**
@@ -715,7 +721,7 @@ export const listAudits = async ({ user, query = {} }) => {
   const totalPages = Math.ceil(total / limit) || 1;
 
   return {
-    data: audits.map(formatAuditResponse),
+    data: audits.map((audit) => formatAuditResponse(audit, user.role)),
     meta: {
       page,
       limit,

@@ -52,13 +52,13 @@ const OFFICE = [
 const WITH_FIELD = [...OFFICE, "FIELD_AUDITOR"];
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
-	const { isAuthenticated, role, isSuperAdmin, user, isImpersonating } = useAuth();
+	const { isAuthenticated, role, isSuperAdmin, user } = useAuth();
 
 	if (!isAuthenticated) {
 		return <Navigate to="/login" replace />;
 	}
 
-	if (user?.mustChangePassword && !isImpersonating) {
+	if (user?.mustChangePassword) {
 		return <Navigate to="/change-password" replace />;
 	}
 
