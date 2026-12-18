@@ -44,7 +44,7 @@ const resolveAssetUrl = (url) => {
 export const AuditDetailPage = () => {
 	const { auditId } = useParams();
 	const navigate = useNavigate();
-	const { user, isManager, isAdmin } = useAuth();
+	const { user, isManager, isAdmin, isSuperAdmin } = useAuth();
 	const { captureLocation, isCapturing } = useGeolocation();
 
 	const { data: audit, isLoading, isError, error } = useAudit(auditId);
@@ -64,6 +64,20 @@ export const AuditDetailPage = () => {
 	// Manual GPS Coordinates State (Persists across Start and Complete)
 	const [manualLat, setManualLat] = useState("");
 	const [manualLng, setManualLng] = useState("");
+
+	// Manual visit clock (optional alternative to the device timestamp)
+	const [useManualVisitTime, setUseManualVisitTime] = useState(false);
+	const [manualVisitAt, setManualVisitAt] = useState("");
+
+	const toDateTimeLocalValue = (iso) => {
+		if (!iso) return "";
+		const date = new Date(iso);
+		if (Number.isNaN(date.getTime())) return "";
+		const pad = (n) => String(n).padStart(2, "0");
+		return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+	};
+
+	const nowDateTimeLocal = () => toDateTimeLocalValue(new Date().toISOString());
 
 	const completeForm = useForm({
 		defaultValues: { notes: "" },
@@ -116,6 +130,11 @@ export const AuditDetailPage = () => {
 			};
 		}
 
+		if (useManualVisitTime && !manualVisitAt) {
+			toast.error("Enter the visit date and time, or turn off manual time.");
+			return;
+		}
+
 		try {
 			await startAudit.mutateAsync({
 				auditId,
@@ -124,9 +143,11 @@ export const AuditDetailPage = () => {
 					longitude: coords?.longitude ?? null,
 					accuracyMeters: coords?.accuracyMeters ?? null,
 					gpsBypassed: forceBypass || (!enableGps && !manualLat),
+					startedAt: useManualVisitTime ? new Date(manualVisitAt).toISOString() : undefined,
 				},
 			});
 			setActiveModal(null);
+			setUseManualVisitTime(false);
 			toast.success(
 				coords?.latitude
 					? "Visit started with verified GPS coordinates"
@@ -165,6 +186,11 @@ export const AuditDetailPage = () => {
 			}
 		}
 
+		if (useManualVisitTime && !manualVisitAt) {
+			toast.error("Enter the completion date and time, or turn off manual time.");
+			return;
+		}
+
 		try {
 			const notes = completeForm.getValues("notes");
 			await completeAudit.mutateAsync({
@@ -175,10 +201,12 @@ export const AuditDetailPage = () => {
 					accuracyMeters: coords?.accuracyMeters ?? null,
 					gpsBypassed: forceBypass || !coords?.latitude,
 					notes: notes?.trim() || undefined,
+					completedAt: useManualVisitTime ? new Date(manualVisitAt).toISOString() : undefined,
 				},
 			});
 
 			setActiveModal(null);
+			setUseManualVisitTime(false);
 			completeForm.reset({ notes: "" });
 			toast.success("Visit completed and verified");
 		} catch (err) {
@@ -287,10 +315,14 @@ export const AuditDetailPage = () => {
 	const canEditNotes = audit.status === "IN_PROGRESS" && isAssignedAuditor;
 
 	const canManageObservations =
-		isAssignedAuditor &&
-		user?.role === "FIELD_AUDITOR" &&
-		audit.status === "IN_PROGRESS";
+		(isAssignedAuditor &&
+			user?.role === "FIELD_AUDITOR" &&
+			audit.status === "IN_PROGRESS") ||
+		(isSuperAdmin &&
+			["IN_PROGRESS", "COMPLETED", "NEEDS_REVIEW"].includes(audit.status));
 	const canViewObservations = user?.role !== "FIELD_AUDITOR";
+	const canEditCompletedPrices =
+		isSuperAdmin && ["COMPLETED", "NEEDS_REVIEW"].includes(audit.status);
 
 	const hasPhotoProof = (audit.evidencePhotos?.length || 0) > 0;
 	const canHealGps = canReviewAudits;
@@ -306,6 +338,8 @@ export const AuditDetailPage = () => {
 						type="button"
 						onClick={() => {
 							setGpsErrorState(null);
+							setUseManualVisitTime(false);
+							setManualVisitAt(nowDateTimeLocal());
 							setActiveModal("start");
 						}}
 						disabled={isCapturing}
@@ -320,6 +354,8 @@ export const AuditDetailPage = () => {
 						type="button"
 						onClick={() => {
 							setGpsErrorState(null);
+							setUseManualVisitTime(false);
+							setManualVisitAt(nowDateTimeLocal());
 							setActiveModal("complete");
 						}}
 						disabled={isCapturing}
@@ -335,7 +371,7 @@ export const AuditDetailPage = () => {
 						onClick={() => navigate(`/audits/${audit.id}/observations`)}
 						className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#A41821] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#7F1219]"
 					>
-						Manage Observations
+						{canEditCompletedPrices ? "Edit Prices" : "Manage Observations"}
 					</button>
 				)}
 
@@ -407,9 +443,11 @@ export const AuditDetailPage = () => {
 								onClick={() => navigate(`/audits/${audit.id}/observations`)}
 								className="text-xs font-semibold text-[#A41821] hover:underline cursor-pointer"
 							>
-								{canManageObservations
-									? "Manage observations"
-									: "View all observations"}
+								{canEditCompletedPrices
+									? "Edit prices"
+									: canManageObservations
+										? "Manage observations"
+										: "View all observations"}
 							</button>
 						)}
 					</div>
@@ -429,7 +467,7 @@ export const AuditDetailPage = () => {
 										onClick={() => navigate(`/audits/${audit.id}/observations`)}
 										className="rounded-xl bg-[#A41821] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7F1219] cursor-pointer"
 									>
-										Start observations
+										{canEditCompletedPrices ? "Edit prices" : "Start observations"}
 									</button>
 								) : null
 							}
@@ -445,9 +483,11 @@ export const AuditDetailPage = () => {
 								{audit.observationsCount === 1 ? "" : "s"} recorded
 							</p>
 							<p className="mt-1 text-xs text-slate-500">
-								{canManageObservations
-									? "Tap to continue collecting or review"
-									: "Tap to view the observation details"}
+								{canEditCompletedPrices
+									? "Tap to correct recorded prices"
+									: canManageObservations
+										? "Tap to continue collecting or review"
+										: "Tap to view the observation details"}
 							</p>
 						</button>
 					)}
@@ -684,6 +724,43 @@ export const AuditDetailPage = () => {
 							</div>
 						)}
 
+						{/* Manual visit time — for late reporting after the survey hour */}
+						<label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+							<input
+								type="checkbox"
+								checked={useManualVisitTime}
+								onChange={(e) => {
+									setUseManualVisitTime(e.target.checked);
+									if (e.target.checked && !manualVisitAt) {
+										setManualVisitAt(nowDateTimeLocal());
+									}
+								}}
+								className="h-4 w-4 rounded border-slate-300 text-[#A41821] focus:ring-[#A41821]"
+							/>
+							<div className="text-xs">
+								<span className="font-bold text-slate-800 block">
+									Enter visit date &amp; time manually
+								</span>
+								<span className="text-slate-500 text-[11px]">
+									Use when reporting after the survey hour instead of the device clock
+								</span>
+							</div>
+						</label>
+
+						{useManualVisitTime && (
+							<div className="rounded-xl border border-slate-200 bg-white p-3">
+								<label className="block text-[10px] font-bold text-slate-500 mb-1">
+									Started at
+								</label>
+								<input
+									type="datetime-local"
+									value={manualVisitAt}
+									onChange={(e) => setManualVisitAt(e.target.value)}
+									className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs focus:border-[#017C4D] outline-hidden"
+								/>
+							</div>
+						)}
+
 						{isCapturing && (
 							<div className="flex items-center gap-2 text-xs text-slate-500">
 								<div className="h-4 w-4 animate-spin rounded-full border-2 border-[#A41821] border-t-transparent" />
@@ -768,6 +845,42 @@ export const AuditDetailPage = () => {
 								{Number(manualLat || audit?.gps?.start?.latitude).toFixed(5)},
 								Lon{" "}
 								{Number(manualLng || audit?.gps?.start?.longitude).toFixed(5)}
+							</div>
+						)}
+
+						<label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+							<input
+								type="checkbox"
+								checked={useManualVisitTime}
+								onChange={(e) => {
+									setUseManualVisitTime(e.target.checked);
+									if (e.target.checked && !manualVisitAt) {
+										setManualVisitAt(nowDateTimeLocal());
+									}
+								}}
+								className="h-4 w-4 rounded border-slate-300 text-[#A41821] focus:ring-[#A41821]"
+							/>
+							<div className="text-xs">
+								<span className="font-bold text-slate-800 block">
+									Enter completion date &amp; time manually
+								</span>
+								<span className="text-slate-500 text-[11px]">
+									Use when reporting after the survey hour instead of the device clock
+								</span>
+							</div>
+						</label>
+
+						{useManualVisitTime && (
+							<div className="rounded-xl border border-slate-200 bg-white p-3">
+								<label className="block text-[10px] font-bold text-slate-500 mb-1">
+									Completed at
+								</label>
+								<input
+									type="datetime-local"
+									value={manualVisitAt}
+									onChange={(e) => setManualVisitAt(e.target.value)}
+									className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs focus:border-[#017C4D] outline-hidden"
+								/>
 							</div>
 						)}
 
@@ -1034,6 +1147,7 @@ export const AuditDetailPage = () => {
 					</form>
 				</Modal>
 			)}
+
 		</div>
 	);
 };

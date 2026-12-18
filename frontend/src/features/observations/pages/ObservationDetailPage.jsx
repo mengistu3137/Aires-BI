@@ -39,8 +39,9 @@ export const ObservationDetailPage = () => {
 	
 	const { observationId } = useParams();
 	const navigate = useNavigate();
-	const { isManager } = useAuth();
+	const { role } = useAuth();
 	const isOnline = useOnlineStatus();
+	const hasApprovalAccess = hasPermission(role, PERMISSIONS.FINAL_QC_APPROVAL);
 
 	const {
 		data: serverObservation,
@@ -51,7 +52,7 @@ export const ObservationDetailPage = () => {
 
 	// Fetch queue of pending observations for rapid sequential review
 	const { data: pendingData } = useObservations(
-		isManager ? { reviewStatus: "PENDING", limit: 100 } : {},
+		hasApprovalAccess ? { reviewStatus: "PENDING", limit: 100 } : {},
 	);
 	const pendingList = pendingData?.observations || [];
 
@@ -99,20 +100,18 @@ export const ObservationDetailPage = () => {
 	const approveMutation = useApproveObservation();
 	const rejectMutation = useRejectObservation();
 
+	const [showApproveModal, setShowApproveModal] = useState(false);
 	const [showRejectModal, setShowRejectModal] = useState(false);
 	const rejectForm = useForm({ resolver: zodResolver(rejectSchema) });
 
-	const { role } = useAuth();
-
 	const isPending = observation?.review?.status === "PENDING";
-	const hasApprovalAccess = hasPermission(role, PERMISSIONS.FINAL_QC_APPROVAL);
 	const canApprove = hasApprovalAccess && isPending && !isUnsynced;
 	const canReject = hasApprovalAccess && isPending && !isUnsynced;
 
 	// Groq AI Anomaly Guardian
 	const { data: aiScreen, isLoading: isAILoading } = useObservationAI(
 		observationId,
-		isManager && isPending,
+		hasApprovalAccess && isPending,
 	);
 
 	const advanceToNext = () => {
@@ -127,6 +126,28 @@ export const ObservationDetailPage = () => {
 		}
 	};
 
+	const openApproveModal = () => {
+		if (!navigator.onLine) {
+			toast.error("You're offline — reconnect to approve this observation.", {
+				id: "observation-review-toast",
+			});
+			return;
+		}
+		setShowRejectModal(false);
+		setShowApproveModal(true);
+	};
+
+	const openRejectModal = () => {
+		if (!navigator.onLine) {
+			toast.error("You're offline — reconnect to reject this observation.", {
+				id: "observation-review-toast",
+			});
+			return;
+		}
+		setShowApproveModal(false);
+		setShowRejectModal(true);
+	};
+
 	const handleApprove = async () => {
 		if (!navigator.onLine) {
 			toast.error("You're offline — reconnect to approve this observation.", {
@@ -136,6 +157,7 @@ export const ObservationDetailPage = () => {
 		}
 		try {
 			await approveMutation.mutateAsync(observationId);
+			setShowApproveModal(false);
 			advanceToNext();
 		} catch (err) {
 			toast.error(err?.message || "Failed to approve observation", {
@@ -166,22 +188,28 @@ export const ObservationDetailPage = () => {
 		}
 	};
 
-	// Keyboard shortcut: Press <Enter> to approve immediately
+	// Keyboard shortcut: Press <Enter> to open the approve confirmation
 	useEffect(() => {
 		const handleKeyDown = (e) => {
-			if (showRejectModal) return;
+			if (showRejectModal || showApproveModal) return;
 			const activeTag = document.activeElement?.tagName?.toLowerCase();
 			if (activeTag === "input" || activeTag === "textarea") return;
 
 			if (e.key === "Enter" && canApprove && !approveMutation.isPending) {
 				e.preventDefault();
-				handleApprove();
+				openApproveModal();
 			}
 		};
 
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [showRejectModal, canApprove, approveMutation.isPending, observationId]);
+	}, [
+		showRejectModal,
+		showApproveModal,
+		canApprove,
+		approveMutation.isPending,
+		observationId,
+	]);
 
 	if (isLoading) {
 		return (
@@ -447,7 +475,7 @@ export const ObservationDetailPage = () => {
 				)}
 
 				{/* Groq AI Anomaly Guardian Card */}
-				{isManager && isPending && (
+				{hasApprovalAccess && isPending && (
 					<div className="mx-4 mt-4 sm:mx-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
 						<div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
 							<div className="flex items-center gap-2">
@@ -507,7 +535,7 @@ export const ObservationDetailPage = () => {
 			</div>
 
 			{/* High-Speed Action Sticky Bar with Enter Hint */}
-			{isManager && (canApprove || canReject) && (
+			{(canApprove || canReject) && (
 				<div className="sticky bottom-0 z-20 overflow-hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-md shadow-lg shadow-slate-900/5">
 					<div className="h-[1.5px] w-full bg-gradient-to-r from-[#A41821] to-[#CC242F] shadow-[0_1px_3px_rgba(164,24,33,0.2)]" />
 
@@ -516,7 +544,7 @@ export const ObservationDetailPage = () => {
 							{canReject && (
 								<button
 									type="button"
-									onClick={() => setShowRejectModal(true)}
+									onClick={openRejectModal}
 									disabled={!isOnline}
 									className="w-full sm:w-36 flex cursor-pointer items-center justify-center rounded-xl border border-[#A41821]/25 bg-red-50/70 px-4 py-3 text-xs font-bold text-[#A41821] transition hover:bg-[#A41821] hover:text-white active:scale-[0.99] disabled:opacity-40 sm:py-2.5"
 								>
@@ -527,7 +555,7 @@ export const ObservationDetailPage = () => {
 							{canApprove && (
 								<button
 									type="button"
-									onClick={handleApprove}
+									onClick={openApproveModal}
 									disabled={approveMutation.isPending || !isOnline}
 									className="flex-1 w-full flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#017C4D] px-4 py-3 text-sm font-bold text-white shadow-xs transition hover:bg-[#015E3A] active:scale-[0.99] disabled:opacity-40 sm:py-2.5 sm:text-xs"
 								>
@@ -546,7 +574,47 @@ export const ObservationDetailPage = () => {
 				</div>
 			)}
 
-			{/* Reject Modal */}
+			{/* Approve confirmation */}
+			{showApproveModal && (
+				<Modal
+					title="Confirm approval"
+					onClose={() => setShowApproveModal(false)}
+				>
+					<div className="mt-2 space-y-3">
+						<p className="text-xs text-slate-700">
+							Are you sure you are approving this product?
+						</p>
+						<ReviewProductSummary
+							product={product}
+							observation={observation}
+							audit={audit}
+							auditor={auditor}
+							hasPrice={hasPrice}
+						/>
+						<div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+							<button
+								type="button"
+								onClick={() => setShowApproveModal(false)}
+								className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+							>
+								Cancel
+							</button>
+							<button
+								type="button"
+								onClick={handleApprove}
+								disabled={approveMutation.isPending}
+								className="rounded-xl bg-[#017C4D] px-4 py-2 text-xs font-bold text-white hover:bg-[#015E3A] disabled:opacity-50 cursor-pointer"
+							>
+								{approveMutation.isPending
+									? "Approving..."
+									: "Yes, approve & next"}
+							</button>
+						</div>
+					</div>
+				</Modal>
+			)}
+
+			{/* Reject confirmation */}
 			{showRejectModal && (
 				<Modal
 					title="Reject observation"
@@ -556,6 +624,34 @@ export const ObservationDetailPage = () => {
 						onSubmit={rejectForm.handleSubmit(handleReject)}
 						className="mt-2 space-y-3"
 					>
+						<div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 space-y-1.5">
+							<p className="font-bold">Warning</p>
+							<p>
+								You are about to reject{" "}
+								<span className="font-semibold">
+									{formatProductName(product?.name) || "this product"}
+								</span>
+								{auditor?.name ? (
+									<>
+										{" "}
+										recorded by{" "}
+										<span className="font-semibold">{auditor.name}</span>
+									</>
+								) : null}
+								. Are you sure you want to proceed? Once rejected you cannot
+								reverse this process.
+							</p>
+						</div>
+
+						<ReviewProductSummary
+							product={product}
+							observation={observation}
+							audit={audit}
+							auditor={auditor}
+							hasPrice={hasPrice}
+							emphasizeAuditor
+						/>
+
 						<div>
 							<label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
 								Reason for rejection *
@@ -589,7 +685,7 @@ export const ObservationDetailPage = () => {
 							>
 								{rejectMutation.isPending
 									? "Rejecting..."
-									: "Confirm Reject & Next"}
+									: "Yes, reject & next"}
 							</button>
 						</div>
 					</form>
@@ -606,6 +702,57 @@ const Section = ({ title, children }) => (
 		</h2>
 		{children}
 	</section>
+);
+
+const ReviewProductSummary = ({
+	product,
+	observation,
+	audit,
+	auditor,
+	hasPrice,
+	emphasizeAuditor = false,
+}) => (
+	<div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs space-y-1.5">
+		<p className="text-sm font-bold text-slate-900 capitalize">
+			{formatProductName(product?.name) || "Unknown product"}
+		</p>
+		<p className="text-[11px] text-slate-500">
+			{[
+				product?.category,
+				product?.sku ? `SKU ${product.sku}` : null,
+				product?.barcode || null,
+			]
+				.filter(Boolean)
+				.join(" · ") || "No product codes"}
+		</p>
+		<p className="font-mono text-sm font-bold text-[#017C4D]">
+			{hasPrice
+				? formatPrice(observation.price)
+				: getAvailabilityBadgeLabel(observation.availability) || "No price"}
+			{observation.substituteProduct
+				? ` · Substitute: ${observation.substituteProduct}`
+				: ""}
+		</p>
+		{audit?.store?.name && (
+			<p className="text-[11px] text-slate-600">
+				<span className="font-semibold text-slate-500">Store:</span>{" "}
+				{audit.store.name}
+				{audit.store.competitor?.name
+					? ` · ${audit.store.competitor.name}`
+					: ""}
+			</p>
+		)}
+		{auditor?.name && (
+			<p
+				className={`text-[11px] ${
+					emphasizeAuditor ? "font-semibold text-slate-800" : "text-slate-600"
+				}`}
+			>
+				<span className="font-semibold text-slate-500">Auditor:</span>{" "}
+				{auditor.name}
+			</p>
+		)}
+	</div>
 );
 
 const Modal = ({ title, children, onClose }) => (

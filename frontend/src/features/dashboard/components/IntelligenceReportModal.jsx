@@ -1,13 +1,22 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { SurveyPeriodSelector } from "@/features/survey/components/SurveyPeriodSelector.jsx";
+import { apiClient } from "@/services/client.js";
 import {
 	downloadIntelligenceReportRequest,
 	draftIntelligenceNotesRequest,
 	readReportError,
 } from "@/services/api/report.api.js";
 
-const EMPTY_EVIDENCE = { location: "", gps: "", audio: "", proof: "" };
+const EMPTY_EVIDENCE = {
+	storeId: "",
+	location: "",
+	gpsCoords: "",
+	time: "",
+	audio: "",
+	proof: "",
+	proofUrl: "",
+};
 
 const saveBlob = ({ blob, filename }) => {
 	const url = URL.createObjectURL(blob);
@@ -23,22 +32,37 @@ const saveBlob = ({ blob, filename }) => {
 const asPdfBlob = (blob) =>
 	blob?.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
 
+const rowFromLocation = (location) => ({
+	...EMPTY_EVIDENCE,
+	storeId: location?.id || "",
+	location: location?.name || "",
+	gpsCoords: location?.gps || "",
+});
+
+const combineGps = (row) =>
+	[String(row.gpsCoords || "").trim(), String(row.time || "").trim()].filter(Boolean).join("\n");
+
 export const IntelligenceReportModal = ({ onClose }) => {
 	const [surveyPeriodId, setSurveyPeriodId] = useState("");
 	const [advisory, setAdvisory] = useState("");
 	const [observations, setObservations] = useState("");
 	const [purchases, setPurchases] = useState("");
+	const [locations, setLocations] = useState([]);
 	const [evidence, setEvidence] = useState([{ ...EMPTY_EVIDENCE }]);
 	const [busy, setBusy] = useState("");
+	const [uploadingIndex, setUploadingIndex] = useState(null);
 	const [previewFile, setPreviewFile] = useState(null);
 	const [previewUrl, setPreviewUrl] = useState("");
 	const [draft, setDraft] = useState(null);
 	const [drafting, setDrafting] = useState(false);
 	const previewFrameRef = useRef(null);
+	const proofInputRefs = useRef({});
 
 	useEffect(() => {
 		if (!surveyPeriodId) {
 			setDraft(null);
+			setLocations([]);
+			setEvidence([{ ...EMPTY_EVIDENCE }]);
 			return undefined;
 		}
 		let cancelled = false;
@@ -46,10 +70,13 @@ export const IntelligenceReportModal = ({ onClose }) => {
 		draftIntelligenceNotesRequest(surveyPeriodId)
 			.then((next) => {
 				if (cancelled || !next) return;
+				const nextLocations = Array.isArray(next.locations) ? next.locations : [];
 				setDraft(next);
+				setLocations(nextLocations);
 				setAdvisory(next.advisory || "");
 				setObservations(next.observations || "");
 				setPurchases(next.purchases || "");
+				setEvidence([rowFromLocation(nextLocations[0] || null)]);
 			})
 			.catch(async (error) => {
 				if (!cancelled) toast.error(await readReportError(error));
@@ -72,11 +99,100 @@ export const IntelligenceReportModal = ({ onClose }) => {
 		};
 	}, [previewFile]);
 
+	const usedStoreIds = useMemo(
+		() => new Set(evidence.map((row) => row.storeId).filter(Boolean)),
+		[evidence],
+	);
+
+	const nextUnusedLocation = () =>
+		locations.find((location) => !usedStoreIds.has(location.id)) || null;
+
 	const updateEvidence = (index, field, value) => {
 		setEvidence((rows) => rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
 	};
 
-	const notes = () => ({ advisory, observations, purchases, evidence });
+	const selectLocation = (index, storeId) => {
+		const location = locations.find((item) => item.id === storeId);
+		setEvidence((rows) =>
+			rows.map((row, i) =>
+				i === index
+					? {
+							...row,
+							storeId: location?.id || "",
+							location: location?.name || "",
+							gpsCoords: location?.gps || "",
+						}
+					: row,
+			),
+		);
+	};
+
+	const addLocation = () => {
+		const next = nextUnusedLocation();
+		if (next) {
+			setEvidence((rows) => [...rows, rowFromLocation(next)]);
+			return;
+		}
+		if (locations.length) {
+			toast("All survey stores are already listed. Pick another from the dropdown if needed.");
+		}
+		setEvidence((rows) => [...rows, { ...EMPTY_EVIDENCE }]);
+	};
+
+	const uploadProof = async (index, file) => {
+		if (!file) return;
+		if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+			toast.error("Upload a photo or PDF receipt.");
+			return;
+		}
+		if (file.size > 10 * 1024 * 1024) {
+			toast.error("File is too large. Maximum size is 10MB.");
+			return;
+		}
+
+		setUploadingIndex(index);
+		const toastId = toast.loading("Uploading proof…");
+		try {
+			const formData = new FormData();
+			formData.append("proof", file);
+			const res = await apiClient.post("/observations/upload-evidence", formData, {
+				headers: { "Content-Type": "multipart/form-data" },
+			});
+			const url = res.data?.data?.url || "";
+			setEvidence((rows) =>
+				rows.map((row, i) =>
+					i === index
+						? {
+								...row,
+								proof: file.name,
+								proofUrl: url,
+							}
+						: row,
+				),
+			);
+			toast.success("Proof attached.", { id: toastId });
+		} catch (error) {
+			toast.error(error?.response?.data?.message || error?.message || "Upload failed", {
+				id: toastId,
+			});
+		} finally {
+			setUploadingIndex(null);
+			const input = proofInputRefs.current[index];
+			if (input) input.value = "";
+		}
+	};
+
+	const notes = () => ({
+		advisory,
+		observations,
+		purchases,
+		evidence: evidence.map((row) => ({
+			location: row.location,
+			gps: combineGps(row),
+			audio: row.audio,
+			proof: row.proof || row.proofUrl || "",
+		})),
+	});
 
 	const generate = async (format) => {
 		if (!surveyPeriodId) {
@@ -266,11 +382,16 @@ export const IntelligenceReportModal = ({ onClose }) => {
 					</label>
 
 					<div className="space-y-2">
-						<div className="flex items-center justify-between">
-							<p className="font-bold text-slate-700">Field evidence log</p>
+						<div className="flex items-center justify-between gap-2">
+							<div>
+								<p className="font-bold text-slate-700">Field evidence log</p>
+								<p className="mt-0.5 text-[11px] text-slate-500">
+									Stores load from the survey in alphabetical order. GPS comes from the visit; add the time yourself.
+								</p>
+							</div>
 							<button
 								type="button"
-								onClick={() => setEvidence((rows) => [...rows, { ...EMPTY_EVIDENCE }])}
+								onClick={addLocation}
 								className="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1 font-bold text-slate-600"
 							>
 								Add location
@@ -278,16 +399,29 @@ export const IntelligenceReportModal = ({ onClose }) => {
 						</div>
 						{evidence.map((row, index) => (
 							<div key={index} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+								<select
+									value={row.storeId}
+									onChange={(e) => selectLocation(index, e.target.value)}
+									className="rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+								>
+									<option value="">Audit location</option>
+									{locations.map((location) => (
+										<option key={location.id} value={location.id}>
+											{location.name}
+										</option>
+									))}
+								</select>
 								<input
-									value={row.location}
-									onChange={(e) => updateEvidence(index, "location", e.target.value)}
-									placeholder="Audit location"
-									className="rounded-lg border border-slate-200 px-2.5 py-2"
+									value={row.gpsCoords}
+									readOnly
+									placeholder="GPS from survey"
+									title={row.gpsCoords || "No GPS on this survey visit yet"}
+									className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-600"
 								/>
 								<input
-									value={row.gps}
-									onChange={(e) => updateEvidence(index, "gps", e.target.value)}
-									placeholder="GPS and time"
+									value={row.time}
+									onChange={(e) => updateEvidence(index, "time", e.target.value)}
+									placeholder="Visit time (e.g. 10:15 AM)"
 									className="rounded-lg border border-slate-200 px-2.5 py-2"
 								/>
 								<input
@@ -296,12 +430,49 @@ export const IntelligenceReportModal = ({ onClose }) => {
 									placeholder="Hidden audio log"
 									className="rounded-lg border border-slate-200 px-2.5 py-2"
 								/>
-								<input
-									value={row.proof}
-									onChange={(e) => updateEvidence(index, "proof", e.target.value)}
-									placeholder="Photos or receipt proof"
-									className="rounded-lg border border-slate-200 px-2.5 py-2"
-								/>
+								<div className="sm:col-span-2">
+									<input
+										ref={(el) => {
+											proofInputRefs.current[index] = el;
+										}}
+										type="file"
+										accept="image/*,application/pdf"
+										className="hidden"
+										onChange={(e) => uploadProof(index, e.target.files?.[0])}
+									/>
+									<div className="flex flex-wrap items-center gap-2">
+										<button
+											type="button"
+											disabled={uploadingIndex === index}
+											onClick={() => proofInputRefs.current[index]?.click()}
+											className="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-2 font-bold text-slate-700 disabled:opacity-50"
+										>
+											{uploadingIndex === index ? "Uploading…" : "Upload photo / receipt"}
+										</button>
+										{row.proof ? (
+											<>
+												<span className="truncate text-[11px] font-semibold text-slate-600">
+													{row.proof}
+												</span>
+												<button
+													type="button"
+													onClick={() =>
+														setEvidence((rows) =>
+															rows.map((item, i) =>
+																i === index ? { ...item, proof: "", proofUrl: "" } : item,
+															),
+														)
+													}
+													className="cursor-pointer text-[11px] font-bold text-[#A41821]"
+												>
+													Remove
+												</button>
+											</>
+										) : (
+											<span className="text-[11px] text-slate-400">Photos or receipt proof</span>
+										)}
+									</div>
+								</div>
 							</div>
 						))}
 					</div>

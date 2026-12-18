@@ -20,11 +20,22 @@ const accuracyMeters = z
   .nullable()
   .optional();
 
+const optionalDateTime = z
+  .string()
+  .trim()
+  .optional()
+  .nullable()
+  .refine(
+    (value) => !value || !Number.isNaN(Date.parse(value)),
+    "Invalid date/time",
+  );
+
 export const startAuditSchema = z.object({
   latitude: coordinateLatitude,
   longitude: coordinateLongitude,
   accuracyMeters: accuracyMeters,
   gpsBypassed: z.boolean().optional().default(false),
+  startedAt: optionalDateTime,
 });
 
 export const completeAuditSchema = z.object({
@@ -33,6 +44,7 @@ export const completeAuditSchema = z.object({
   accuracyMeters: accuracyMeters,
   gpsBypassed: z.boolean().optional().default(false),
   notes: z.string().max(2000).optional(),
+  completedAt: optionalDateTime,
 });
 
 

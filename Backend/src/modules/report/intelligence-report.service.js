@@ -165,15 +165,35 @@ export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCa
 	const latest = new Map();
 	const products = new Map();
 
+	const coordsForAudit = (audit) => {
+		if (audit.startLatitude != null && audit.startLongitude != null) {
+			return `${Number(audit.startLatitude)}, ${Number(audit.startLongitude)}`;
+		}
+		if (audit.endLatitude != null && audit.endLongitude != null) {
+			return `${Number(audit.endLatitude)}, ${Number(audit.endLongitude)}`;
+		}
+		if (audit.store?.latitude != null && audit.store?.longitude != null) {
+			return `${Number(audit.store.latitude)}, ${Number(audit.store.longitude)}`;
+		}
+		return "";
+	};
+
 	for (const audit of period.audits) {
 		if (audit.auditor?.name) auditors.add(audit.auditor.name);
-		if (audit.store && !storeSeen.has(audit.store.id)) {
-			storeSeen.add(audit.store.id);
-			stores.push({
-				id: audit.store.id,
-				name: audit.store.name,
-				competitor: audit.store.competitor?.name || "",
-			});
+		if (audit.store) {
+			const gps = coordsForAudit(audit);
+			if (!storeSeen.has(audit.store.id)) {
+				storeSeen.add(audit.store.id);
+				stores.push({
+					id: audit.store.id,
+					name: audit.store.name,
+					competitor: audit.store.competitor?.name || "",
+					gps,
+				});
+			} else if (gps) {
+				const existing = stores.find((store) => store.id === audit.store.id);
+				if (existing && !existing.gps) existing.gps = gps;
+			}
 		}
 		for (const observation of audit.observations) {
 			if (!observation.product) continue;
@@ -359,9 +379,20 @@ const fallbackNarrative = (model) => {
 	};
 };
 
+const locationsFromModel = (model) =>
+	[...(model.stores || [])]
+		.map((store) => ({
+			id: store.id,
+			name: store.name,
+			competitor: store.competitor || "",
+			gps: store.gps || "",
+		}))
+		.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+
 export const draftIntelligenceNotes = async ({ surveyPeriodId }) => {
 	const model = await buildIntelligenceReport({ surveyPeriodId, notes: {}, includeCards: false });
-	const fallback = fallbackNarrative(model);
+	const locations = locationsFromModel(model);
+	const fallback = { ...fallbackNarrative(model), locations };
 	if (!GROQ_API_KEY) return fallback;
 
 	const notable = model.rows.filter((row) => {
@@ -411,6 +442,7 @@ export const draftIntelligenceNotes = async ({ surveyPeriodId }) => {
 			advisory: String(parsed.advisory || fallback.advisory).trim(),
 			observations: String(parsed.observations || fallback.observations).trim(),
 			purchases: String(parsed.purchases || fallback.purchases).trim(),
+			locations,
 		};
 	} catch (error) {
 		console.error("[Groq AI] Intelligence note draft failed:", error.message);
