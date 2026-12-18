@@ -2,9 +2,8 @@ import React, { useState, useEffect } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useUsers } from "../hooks/useUsers.js";
 import { useAuth } from "@/hooks/useAuth.js";
-import { useAuthStore } from "@/stores/auth/auth.store.js";
 import { normalizeEthiopianPhone } from "@/utils/phone.utils.js";
-import { impersonateUserRequest } from "@/services/api/auth.api.js";
+import { signInAsUserRequest } from "@/services/api/auth.api.js";
 import { ConfirmDialog } from "@/components/ConfirmDialog.jsx";
 import toast from "react-hot-toast";
 
@@ -240,10 +239,9 @@ export const UsersPage = () => {
 		user: currentUser,
 		isAdmin,
 		isSuperAdmin,
-		canImpersonate,
+		canSignInAsUser,
 		isAuditor,
-		isImpersonating,
-		impersonate,
+		switchToUserSession,
 	} = useAuth();
 	const [searchParams, setSearchParams] = useSearchParams();
 
@@ -269,7 +267,7 @@ export const UsersPage = () => {
 		deleteUser,
 	} = useUsers({ page, limit: PAGE_SIZE });
 
-	if (!isAdmin && !isImpersonating) {
+	if (!isAdmin) {
 		return <Navigate to={isAuditor ? "/audits" : "/dashboard"} replace />;
 	}
 
@@ -278,7 +276,7 @@ export const UsersPage = () => {
 	const [selectedUser, setSelectedUser] = useState(null);
 	const [deleteCandidate, setDeleteCandidate] = useState(null);
 	const [isDeletingUser, setIsDeletingUser] = useState(false);
-	const [isImpersonatingLoading, setIsImpersonatingLoading] = useState(false);
+	const [isSigningInAsUser, setIsSigningInAsUser] = useState(false);
 
 	const [showCreatePassword, setShowCreatePassword] = useState(false);
 	const [showEditPassword, setShowEditPassword] = useState(false);
@@ -414,38 +412,22 @@ export const UsersPage = () => {
 		}
 	};
 
-	const handleImpersonate = async (targetUser) => {
+	const handleSignInAsUser = async (targetUser) => {
 		if (targetUser.id === currentUser?.id) {
 			toast.error("You are already signed into this account");
 			return;
 		}
 
-		setIsImpersonatingLoading(true);
+		setIsSigningInAsUser(true);
 		const toastId = toast.loading(`Signing in as ${targetUser.name}...`);
 
 		try {
-			const res = await impersonateUserRequest(targetUser.id);
-			const { token, user: impersonatedUserData, impersonator } = res.data;
+			const res = await signInAsUserRequest(targetUser.id);
+			const { token, user: signedInUser } = res.data;
 
-			const store = useAuthStore.getState();
+			switchToUserSession({ user: signedInUser, token });
 
-			if (typeof impersonate === "function") {
-				impersonate({
-					targetUser: impersonatedUserData,
-					token,
-					impersonator,
-				});
-			} else if (typeof store.impersonate === "function") {
-				store.impersonate({
-					targetUser: impersonatedUserData,
-					token,
-					impersonator,
-				});
-			} else {
-				store.setAuth({ user: impersonatedUserData, token });
-			}
-
-			toast.success(`Signed in on behalf of ${targetUser.name}`, {
+			toast.success(`Signed in as ${targetUser.name}`, {
 				id: toastId,
 			});
 
@@ -456,13 +438,13 @@ export const UsersPage = () => {
 			}
 		} catch (err) {
 			toast.error(
-				err?.response?.data?.message || err?.message || "Impersonation failed",
+				err?.response?.data?.message || err?.message || "Sign in as user failed",
 				{
 					id: toastId,
 				},
 			);
 		} finally {
-			setIsImpersonatingLoading(false);
+			setIsSigningInAsUser(false);
 		}
 	};
 
@@ -1069,13 +1051,14 @@ export const UsersPage = () => {
 											Actions
 										</p>
 										<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-											{canImpersonate && !isSelf && selectedUser.active && (
+											{canSignInAsUser && !isSelf && selectedUser.active && (
 												<button
 													type="button"
-													disabled={isImpersonatingLoading}
+													disabled={isSigningInAsUser}
 													onClick={() => {
+														const target = selectedUser;
 														setSelectedUser(null);
-														handleImpersonate(selectedUser);
+														handleSignInAsUser(target);
 													}}
 													className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-[#017C4D] hover:bg-emerald-100 transition cursor-pointer disabled:opacity-40 sm:col-span-2"
 												>

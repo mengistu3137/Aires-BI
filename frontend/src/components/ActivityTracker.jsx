@@ -15,10 +15,10 @@ let lastSentPath = "";
 
 export const ActivityTracker = () => {
   const location = useLocation();
-  const { isAuthenticated, isImpersonating } = useAuth();
+  const { isAuthenticated } = useAuth();
 
   useEffect(() => {
-    if (!isAuthenticated || isImpersonating) return;
+    if (!isAuthenticated) return;
     const path = location.pathname;
     if (!path || path === "/login" || path === "/change-password") return;
     if (lastSentPath === path) return;
@@ -27,7 +27,7 @@ export const ActivityTracker = () => {
       action: `Opened ${pageLabel(path)}`,
       path,
     }).catch(() => {});
-  }, [location.pathname, isAuthenticated, isImpersonating]);
+  }, [location.pathname, isAuthenticated]);
 
   return null;
 };

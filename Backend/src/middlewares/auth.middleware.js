@@ -53,8 +53,7 @@ export const authenticate = async (req, res, next) => {
 
     req.user = {
       ...user,
-      sessionId: decoded.impersonatedBy ? null : decoded.sessionId || null,
-      impersonatedBy: decoded.impersonatedBy || null,
+      sessionId: decoded.sessionId || null,
     };
     touchLoginSession(req.user.sessionId);
     watchRequestActivity(req, res);
@@ -68,7 +67,6 @@ export const authenticate = async (req, res, next) => {
 
     if (
       user.mustChangePassword &&
-      !decoded.impersonatedBy &&
       !allowedDuringPasswordChange.includes(requestPath)
     ) {
       return next(

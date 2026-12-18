@@ -90,7 +90,7 @@ export const requestRecalculation = async ({
     requestedAt: new Date().toISOString(),
   };
 
-  // 1. Store in memory so it persists across page reloads and impersonation exits
+  // 1. Store in memory so it persists across page reloads
   pendingRecalculationStore.set(surveyPeriod.id, notificationPayload);
 
   // 2. Broadcast real-time event to active Aires Admins and Super Admins
