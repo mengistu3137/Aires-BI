@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/services/client.js";
 import { useStores } from "@/features/survey/hooks/useStores.js";
@@ -9,6 +9,8 @@ import { hasPermission, PERMISSIONS } from "@/permissions/permissions.js";
 
 const DEFAULT_FORM_STATE = {
 	competitorId: "",
+	competitorName: "",
+	parentMode: "existing",
 	name: "",
 	address: "",
 	area: "",
@@ -42,6 +44,7 @@ export const StoresPage = () => {
 	const [editingStore, setEditingStore] = useState(null);
 	const [deleteCandidate, setDeleteCandidate] = useState(null);
 	const [formData, setFormData] = useState(DEFAULT_FORM_STATE);
+	const [registerChoice, setRegisterChoice] = useState(null);
 
 	// Fetch real database competitors for modal selection
 	const { data: competitors = [] } = useQuery({
@@ -54,26 +57,44 @@ export const StoresPage = () => {
 	});
 
 	// Pre-select first competitor when loaded
-	useEffect(() => {
-		if (competitors.length > 0 && !formData.competitorId) {
-			setFormData((prev) => ({ ...prev, competitorId: competitors[0].id }));
-		}
-	}, [competitors, formData.competitorId]);
-
 	const handleOpenCreateModal = () => {
 		setEditingStore(null);
+		setRegisterChoice(null);
 		setFormData({
 			...DEFAULT_FORM_STATE,
 			competitorId: competitors[0]?.id || "",
+			competitorName: "",
+			parentMode: "existing",
 		});
 		setIsModalOpen(true);
 	};
 
+	const chooseRegistration = (choice) => {
+		setRegisterChoice(choice);
+		setFormData({
+			...DEFAULT_FORM_STATE,
+			competitorId: choice === "branch" ? competitors[0]?.id || "" : "",
+			competitorName: "",
+			parentMode: choice === "parent" ? "new" : "existing",
+		});
+	};
+
+	const closeModal = () => {
+		setIsModalOpen(false);
+		setEditingStore(null);
+		setRegisterChoice(null);
+	};
+
 	const handleOpenEditModal = (store) => {
 		setEditingStore(store);
+		const competitorId =
+			store.competitorId || store.competitor?.id || competitors[0]?.id || "";
+		const competitor =
+			competitors.find((item) => item.id === competitorId) || store.competitor;
 		setFormData({
-			competitorId:
-				store.competitorId || store.competitor?.id || competitors[0]?.id || "",
+			competitorId,
+			competitorName: competitor?.name || store.competitor?.name || "",
+			parentMode: "existing",
 			name: store.name || "",
 			address: store.address || "",
 			area: store.area || "",
@@ -100,8 +121,8 @@ export const StoresPage = () => {
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 		try {
+			const parentName = formData.competitorName.trim();
 			const payload = {
-				competitorId: formData.competitorId,
 				name: formData.name.trim(),
 				address: formData.address?.trim() || null,
 				area: formData.area?.trim() || null,
@@ -112,6 +133,17 @@ export const StoresPage = () => {
 			};
 
 			if (editingStore) {
+				payload.competitorId = editingStore.competitorId || formData.competitorId;
+				payload.competitorName = parentName;
+				payload.parentAction = "rename";
+			} else if (registerChoice === "parent") {
+				payload.competitorName = parentName;
+				payload.createNewParent = true;
+			} else {
+				payload.competitorId = formData.competitorId;
+			}
+
+			if (editingStore) {
 				await updateStore({ id: editingStore.id, payload });
 			} else {
 				await createStore(payload);
@@ -119,6 +151,7 @@ export const StoresPage = () => {
 
 			setIsModalOpen(false);
 			setEditingStore(null);
+			setRegisterChoice(null);
 			setFormData(DEFAULT_FORM_STATE);
 		} catch {
 			// Handled by mutation hook toast
@@ -401,44 +434,145 @@ export const StoresPage = () => {
 			{/* Register / Edit Store Modal */}
 			{isModalOpen && (
 				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 animate-in fade-in">
-					<div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 space-y-4">
+					<div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl border border-slate-100 space-y-4">
 						<div className="flex items-center justify-between border-b border-slate-100 pb-3">
 							<h2 className="text-base font-bold text-slate-900">
 								{editingStore
 									? "Edit Target Store Location"
-									: "Register Target Store Location"}
+									: registerChoice === "parent"
+										? "Create a New Parent Competitor"
+										: registerChoice === "branch"
+											? "Add a Store Branch"
+											: "Register Target Store Location"}
 							</h2>
 							<button
 								type="button"
-								onClick={() => {
-									setIsModalOpen(false);
-									setEditingStore(null);
-								}}
+								onClick={closeModal}
 								className="text-slate-400 hover:text-slate-600 cursor-pointer"
 							>
 								✕
 							</button>
 						</div>
 
-						<form onSubmit={handleSubmit} className="space-y-3 text-xs">
-							<div>
-								<label className="block font-semibold text-slate-700 mb-1">
-									Parent Competitor Business
-								</label>
-								<select
-									value={formData.competitorId}
-									onChange={(e) =>
-										setFormData({ ...formData, competitorId: e.target.value })
-									}
-									className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[#A41821] focus:ring-1 focus:ring-[#A41821] outline-hidden cursor-pointer"
+						{!editingStore && !registerChoice ? (
+							<div className="space-y-3">
+								<p className="text-xs text-slate-500">
+									Choose what you want to register.
+								</p>
+								<button
+									type="button"
+									onClick={() => chooseRegistration("parent")}
+									className="w-full rounded-xl border border-slate-200 px-4 py-3 text-left hover:border-[#A41821] hover:bg-red-50/40 transition cursor-pointer"
 								>
-									{competitors.map((c) => (
-										<option key={c.id} value={c.id}>
-											{c.name} ({c.type})
-										</option>
-									))}
-								</select>
+									<span className="block text-sm font-bold text-slate-900">
+										Create a new Parent Competitor
+									</span>
+									<span className="mt-0.5 block text-[11px] text-slate-500">
+										Register a parent competitor business that is not in the
+										list yet, together with its store location.
+									</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => chooseRegistration("branch")}
+									className="w-full rounded-xl border border-slate-200 px-4 py-3 text-left hover:border-[#A41821] hover:bg-red-50/40 transition cursor-pointer"
+								>
+									<span className="block text-sm font-bold text-slate-900">
+										Add a Store Branch
+									</span>
+									<span className="mt-0.5 block text-[11px] text-slate-500">
+										Add a physical store branch under an existing parent
+										competitor.
+									</span>
+								</button>
+								<div className="flex justify-end pt-2 border-t border-slate-100">
+									<button
+										type="button"
+										onClick={closeModal}
+										className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+									>
+										Cancel
+									</button>
+								</div>
 							</div>
+						) : (
+						<form onSubmit={handleSubmit} className="space-y-3 text-xs">
+							{!editingStore ? (
+								<button
+									type="button"
+									onClick={() => setRegisterChoice(null)}
+									className="text-xs font-semibold text-slate-500 hover:text-[#A41821] cursor-pointer"
+								>
+									← Back to options
+								</button>
+							) : null}
+
+							{editingStore ? (
+								<div>
+									<label className="block font-semibold text-slate-700 mb-1">
+										Parent Competitor Business Name
+									</label>
+									<input
+										type="text"
+										required
+										minLength={2}
+										value={formData.competitorName}
+										onChange={(e) =>
+											setFormData({
+												...formData,
+												competitorName: e.target.value,
+											})
+										}
+										className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[#A41821] focus:ring-1 focus:ring-[#A41821] outline-hidden"
+									/>
+									<p className="mt-1 text-[11px] text-slate-500">
+										Edit this name to rename the parent competitor business.
+									</p>
+								</div>
+							) : registerChoice === "parent" ? (
+								<div>
+									<label className="block font-semibold text-slate-700 mb-1">
+										Parent Competitor Business Name
+									</label>
+									<input
+										type="text"
+										required
+										minLength={2}
+										placeholder="e.g. Queens Market"
+										value={formData.competitorName}
+										onChange={(e) =>
+											setFormData({
+												...formData,
+												competitorName: e.target.value,
+											})
+										}
+										className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[#A41821] focus:ring-1 focus:ring-[#A41821] outline-hidden"
+									/>
+								</div>
+							) : (
+								<div>
+									<label className="block font-semibold text-slate-700 mb-1">
+										Parent Competitor Business
+									</label>
+									<select
+										value={formData.competitorId}
+										required
+										onChange={(e) =>
+											setFormData({
+												...formData,
+												competitorId: e.target.value,
+											})
+										}
+										className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[#A41821] focus:ring-1 focus:ring-[#A41821] outline-hidden cursor-pointer"
+									>
+										{competitors.map((c) => (
+											<option key={c.id} value={c.id}>
+												{c.name} ({c.type})
+											</option>
+										))}
+									</select>
+								</div>
+							)}
 
 							<div>
 								<label className="block font-semibold text-slate-700 mb-1">
@@ -541,10 +675,7 @@ export const StoresPage = () => {
 							<div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
 								<button
 									type="button"
-									onClick={() => {
-										setIsModalOpen(false);
-										setEditingStore(null);
-									}}
+									onClick={closeModal}
 									className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
 								>
 									Cancel
@@ -555,10 +686,13 @@ export const StoresPage = () => {
 								>
 									{editingStore
 										? "Update Store Location"
-										: "Save Store Location"}
+										: registerChoice === "parent"
+											? "Create Parent Competitor"
+											: "Save Store Branch"}
 								</button>
 							</div>
 						</form>
+						)}
 					</div>
 				</div>
 			)}

@@ -43,7 +43,8 @@ export const AlertResolveModal = ({
           <div>
             <h3 className="text-sm font-bold text-slate-800">Resolve this alert?</h3>
             <p className="mt-1 text-xs text-slate-500">
-              Marking this alert as resolved will record your note and close the operational action.
+              This only closes the alert on the list and saves your note. It does not change the
+              Queens benchmark price — use “Change the Benchmark price of Queens” for that.
             </p>
           </div>
           <button

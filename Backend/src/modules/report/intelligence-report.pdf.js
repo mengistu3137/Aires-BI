@@ -2,6 +2,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import { bulletLines, formatAdvisory, parseMarkup, plainText } from "./intelligence-report.markup.js";
+import { drawIntelligenceGraphs } from "./intelligence-report.charts.js";
 
 const fontsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fonts");
 
@@ -108,6 +109,14 @@ export const buildIntelligencePdf = (model) => {
 	doc.registerFont("DejaVu-Bold", path.join(fontsDir, "DejaVuSans-Bold.ttf"));
 	doc.registerFont("DejaVu-Oblique", path.join(fontsDir, "DejaVuSans-Oblique.ttf"));
 	doc.registerFont("DejaVu-Mono", path.join(fontsDir, "DejaVuSansMono.ttf"));
+
+	const paintPage = () => {
+		doc.save();
+		doc.rect(0, 0, doc.page.width, doc.page.height).fill("#0B1220");
+		doc.restore();
+	};
+	paintPage();
+	doc.on("pageAdded", paintPage);
 
 	const left = 34;
 	const width = doc.page.width - 68;
@@ -324,6 +333,11 @@ export const buildIntelligencePdf = (model) => {
 		y += height;
 	}
 
+	if (model.includeGraphs) {
+		doc.addPage({ size: "A4", layout: "landscape", margins: { top: 34, bottom: 28, left: 34, right: 34 } });
+		drawIntelligenceGraphs(doc, model, { left, width, pageTop: 34, dark: true });
+	}
+
 	doc.addPage({ size: "A4", layout: "landscape", margins: { top: 34, bottom: 28, left: 34, right: 34 } });
 	y = banner(
 		"OPERATIONAL MARKET INTELLIGENCE, RECOMMENDATIONS & FIELD EVIDENCE LOG",
@@ -529,7 +543,7 @@ export const buildIntelligencePdf = (model) => {
 		doc.switchToPage(i);
 		doc.page.margins.bottom = 0;
 		const fy = doc.page.height - 20;
-		doc.fillColor(C.label).font("DejaVu").fontSize(7).text(
+		doc.fillColor("#94A3B8").font("DejaVu").fontSize(7).text(
 			`Aires Business Intelligence Platform | Carrefour & Queens Supermarket Ethiopia | Audit Date: ${footerDate}`,
 			left,
 			fy,

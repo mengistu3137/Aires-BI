@@ -25,6 +25,7 @@ export const useStores = (params = {}) => {
         onSuccess: () => {
             toast.success("Physical store registered with GPS coordinates");
             queryClient.invalidateQueries({ queryKey: ["stores"] });
+            queryClient.invalidateQueries({ queryKey: ["competitors"] });
         },
         onError: (err) => {
             toast.error(err?.response?.data?.message || err?.message || "Failed to register store");
@@ -36,6 +37,7 @@ export const useStores = (params = {}) => {
         onSuccess: () => {
             toast.success("Store details updated");
             queryClient.invalidateQueries({ queryKey: ["stores"] });
+            queryClient.invalidateQueries({ queryKey: ["competitors"] });
         },
         onError: (err) => {
             toast.error(err?.response?.data?.message || err?.message || "Failed to update store");

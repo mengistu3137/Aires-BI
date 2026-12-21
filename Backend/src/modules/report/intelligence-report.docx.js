@@ -156,7 +156,129 @@ const cardRow = (cards) => {
 	});
 };
 
+const fieldAuditPriceTable = (model) => {
+	const stores = (model.stores || []).slice(0, 3);
+	const storeCount = Math.max(stores.length, 1);
+	const total = 10680;
+	const no = 420;
+	const unit = 620;
+	const queens = 980;
+	const variance = 860;
+	const notes = 1680;
+	let item = 1500;
+	let storeW = Math.floor((total - (no + item + unit + queens + variance + notes)) / storeCount);
+	while (storeW < 780 && item > 1100) {
+		item -= 60;
+		storeW = Math.floor((total - (no + item + unit + queens + variance + notes)) / storeCount);
+	}
+	const widths = [no, item, unit, queens, ...Array.from({ length: storeCount }, () => storeW), variance, notes];
+	widths[1] += total - widths.reduce((sum, value) => sum + value, 0);
+	const headers = [
+		{ title: "#", queens: false },
+		{ title: "Product Name (SKU)", queens: false },
+		{ title: "Unit", queens: false },
+		{ title: "Carrefour / Queen's Benchmark", queens: true },
+		...stores.map((store) => ({ title: store.name, queens: false })),
+		{ title: "Var. vs Fresh Corner", queens: false },
+		{ title: "Substitute / Field Grade Notes", queens: false },
+	];
+	const headerRow = new TableRow({
+		tableHeader: true,
+		children: headers.map((column, index) =>
+			cell(column.title, {
+				bold: true,
+				fill: column.queens ? "1D4ED8" : "1E293B",
+				color: "FFFFFF",
+				size: 11,
+				width: widths[index],
+				align: AlignmentType.CENTER,
+			}),
+		),
+	});
+
+	let category = "";
+	let stripe = 0;
+	const dataRows = [];
+	for (const row of model.rows) {
+		if (row.category !== category) {
+			category = row.category;
+			stripe = 0;
+			dataRows.push(
+				new TableRow({
+					children: [
+						cell(String(category).toUpperCase(), {
+							bold: true,
+							fill: "DBEAFE",
+							color: "1D4ED8",
+							size: 13,
+							span: headers.length,
+						}),
+					],
+				}),
+			);
+		}
+		const alt = stripe % 2 === 1;
+		stripe += 1;
+		const cells = stores.map((store) => {
+			const match = (row.cells || []).find((item) => item.storeId === store.id);
+			return match?.label || "—";
+		});
+		const varianceLabel =
+			row.primaryVarianceLabel === "N/A" && row.queens && row.queens !== "—"
+				? "Sub."
+				: row.primaryVarianceLabel || "—";
+		const values = [String(row.no), row.name, row.unit, row.queens, ...cells, varianceLabel, row.stock || "—"];
+		dataRows.push(
+			new TableRow({
+				children: values.map((value, index) => {
+					const queensCol = index === 3;
+					const varCol = index === values.length - 2;
+					const notesCol = index === values.length - 1;
+					const quiet = !queensCol && !varCol && index > 2 && isQuiet(value);
+					const varianceColor = String(value).startsWith("+")
+						? "16A34A"
+						: String(value).startsWith("-")
+							? "DC2626"
+							: value === "Sub." || value === "N/A"
+								? "1D4ED8"
+								: alt
+									? "FFFFFF"
+									: "0F172A";
+					return cell(value, {
+						bold: queensCol || varCol || index === 1,
+						italics: quiet,
+						fill: queensCol ? (row.queensOverride ? "FDE68A" : "DBEAFE") : alt ? "0B1220" : "FFFFFF",
+						color: queensCol
+							? row.queensOverride
+								? "92400E"
+								: "1D4ED8"
+							: varCol
+								? varianceColor
+								: quiet
+									? "94A3B8"
+									: alt
+										? "FFFFFF"
+										: "0F172A",
+						size: notesCol ? 11 : 12,
+						width: widths[index],
+						align: index === 1 || notesCol ? AlignmentType.LEFT : AlignmentType.CENTER,
+					});
+				}),
+			}),
+		);
+	}
+
+	return new Table({
+		width: { size: total, type: WidthType.DXA },
+		columnWidths: widths,
+		layout: TableLayoutType.FIXED,
+		borders: tableBorders,
+		rows: [headerRow, ...dataRows],
+	});
+};
+
 const priceTable = (model) => {
+	if (model.template === "field_audit") return fieldAuditPriceTable(model);
 	const storeCount = Math.max(model.stores.length, 1);
 	const total = 15700;
 	const no = 480;
@@ -362,10 +484,19 @@ const footer = () =>
 	});
 
 export const buildIntelligenceDocx = async (model) => {
-	const page = {
-		size: { orientation: PageOrientation.LANDSCAPE, width: 16838, height: 11906 },
-		margin: { top: 560, bottom: 640, left: 560, right: 560 },
-	};
+	const portrait = model.template === "field_audit";
+	const page = portrait
+		? {
+				size: { orientation: PageOrientation.PORTRAIT, width: 11906, height: 16838 },
+				margin: { top: 560, bottom: 640, left: 500, right: 500 },
+			}
+		: {
+				size: { orientation: PageOrientation.LANDSCAPE, width: 16838, height: 11906 },
+				margin: { top: 560, bottom: 640, left: 560, right: 560 },
+			};
+	const cards = portrait
+		? (model.fieldKpis || []).map((kpi) => ({ label: kpi.label, value: kpi.value, text: "" }))
+		: model.cards;
 	const doc = new Document({
 		sections: [
 			{
@@ -377,7 +508,7 @@ export const buildIntelligenceDocx = async (model) => {
 					new Paragraph({ spacing: { before: 120 } }),
 					metaTable(model),
 					new Paragraph({ spacing: { before: 140 } }),
-					cardRow(model.cards),
+					cardRow(cards.length ? cards : model.cards),
 					new Paragraph({ spacing: { before: 160 } }),
 					priceTable(model),
 				],

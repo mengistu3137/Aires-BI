@@ -7,8 +7,7 @@ import { AlertStatusBadge } from "./AlertStatusBadge.jsx";
 
 /**
  * Desktop table for alerts.
- * Row click: if `onRowClick` is passed, calls it (used for inline Rapid Adjust);
- * otherwise navigates to /alerts/:id (fallback).
+ * Row click: `onRowClick(alert)` when provided, else navigates to /alerts/:id.
  */
 export const AlertListTable = ({ alerts = [], onRowClick }) => {
 	const navigate = useNavigate();
