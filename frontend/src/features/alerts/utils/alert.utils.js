@@ -210,6 +210,82 @@ export const SEVERITY_RANK = {
 };
 
 /**
+ * Explain why an alert fired and what prices were compared.
+ */
+export const describeAlertCause = (alert) => {
+  if (!alert) {
+    return {
+      headline: "Alert details",
+      cause: "No alert data is available.",
+      compared: [],
+      outcome: null,
+    };
+  }
+
+  const queens = formatPrice(alert.queensPrice);
+  const competitor =
+    alert.competitorAveragePrice != null
+      ? formatPrice(alert.competitorAveragePrice)
+      : formatPrice(alert.competitorPrice);
+  const minCompetitor = formatPrice(alert.minimumCompetitorPrice);
+  const index = formatIndex(alert.priceIndex);
+  const target =
+    alert.targetIndex != null && alert.targetIndex !== undefined
+      ? `${Number(alert.targetIndex).toFixed(0)}%`
+      : "100%";
+  const recommended = formatPrice(alert.recommendedPrice);
+
+  const compared = [
+    { label: "Queens benchmark", value: queens },
+    { label: "Competitor average", value: competitor },
+  ];
+  if (alert.minimumCompetitorPrice != null) {
+    compared.push({ label: "Lowest competitor", value: minCompetitor });
+  }
+  compared.push({ label: "Price index (Queens ÷ competitor × 100)", value: index });
+  compared.push({ label: "Target index", value: target });
+  if (alert.recommendedPrice != null) {
+    compared.push({ label: "Recommended Queens price", value: recommended });
+  }
+
+  let cause =
+    "The system compared Queens’ current benchmark with competitor prices from this survey period.";
+  let outcome = null;
+
+  switch (alert.type) {
+    case "PRICE_DOWN":
+      cause =
+        "Queens’ benchmark is above the competitor level for this period, so the price index sits above the target.";
+      outcome = `Suggested action: lower the Queens benchmark (recommended ${recommended}).`;
+      break;
+    case "PRICE_UP":
+      cause =
+        "Queens’ benchmark is below the competitor level for this period, so the price index sits below the target.";
+      outcome = `Suggested action: raise the Queens benchmark (recommended ${recommended}).`;
+      break;
+    case "REVIEW":
+      cause =
+        "Competitor price data for this product needs a supervisor review before an automatic recommendation can be trusted.";
+      outcome = "Suggested action: review competitor observations, then adjust the benchmark if needed.";
+      break;
+    case "KEEP":
+      cause = "Queens’ benchmark is close enough to the competitor level that no change is required.";
+      outcome = "Suggested action: keep the current Queens benchmark.";
+      break;
+    default:
+      break;
+  }
+
+  return {
+    headline: `Why ${getAlertTypeLabel(alert.type).toLowerCase()} was raised`,
+    cause,
+    compared,
+    outcome,
+    message: alert.message || null,
+  };
+};
+
+/**
  * Get status badge label for resolved/unresolved
  */
 export const getStatusLabel = (resolved) => (resolved ? "Resolved" : "Unresolved");

@@ -107,10 +107,17 @@ export const draftIntelligenceNotesRequest = async (surveyPeriodId) => {
   return response.data?.data || response.data;
 };
 
-export const downloadIntelligenceReportRequest = async ({ surveyPeriodId, notes, format }) => {
+export const downloadIntelligenceReportRequest = async ({
+  surveyPeriodId,
+  notes,
+  format,
+  template = "field_audit",
+  cadence = "daily",
+  includeGraphs = false,
+}) => {
   const response = await apiClient.post(
     "/reports/intelligence",
-    { surveyPeriodId, notes, format },
+    { surveyPeriodId, notes, format, template, cadence, includeGraphs },
     { responseType: "blob", timeout: 3 * 60 * 1000 },
   );
   const filename =

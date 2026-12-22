@@ -115,10 +115,19 @@ export const draftIntelligenceNotesHandler = async (req, res, next) => {
 export const downloadIntelligenceReport = async (req, res, next) => {
   try {
     const format = req.body?.format === "docx" ? "docx" : "pdf";
+    const template =
+      req.body?.template === "classic" ? "classic" : "field_audit";
+    const cadence = ["daily", "weekly", "monthly"].includes(req.body?.cadence)
+      ? req.body.cadence
+      : "daily";
+    const includeGraphs = req.body?.includeGraphs === true || req.body?.includeGraphs === "true";
     const file = await generateIntelligenceReportFile({
       surveyPeriodId: req.body?.surveyPeriodId,
       notes: req.body?.notes || {},
       format,
+      template,
+      cadence,
+      includeGraphs,
     });
     sendFile(res, file);
   } catch (error) {

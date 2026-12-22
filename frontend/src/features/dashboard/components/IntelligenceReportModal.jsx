@@ -18,6 +18,25 @@ const EMPTY_EVIDENCE = {
 	proofUrl: "",
 };
 
+const REPORT_TEMPLATES = [
+	{
+		id: "field_audit",
+		label: "Daily field audit dashboard",
+		hint: "Portrait daily layout with yesterday’s yellow override, blue standing Queens, and grey stock-out colors.",
+	},
+	{
+		id: "classic",
+		label: "Classic benchmark dashboard",
+		hint: "Earlier landscape Queens vs competitor matrix.",
+	},
+];
+
+const REPORT_CADENCES = [
+	{ id: "daily", label: "Daily (up to 20 SKUs)", hint: "Daily-frequency fresh items, capped at 20 SKUs." },
+	{ id: "weekly", label: "Weekly (up to 100 SKUs)", hint: "Daily + weekly tracks, capped at 100 SKUs." },
+	{ id: "monthly", label: "Monthly (up to 500 SKUs)", hint: "All tracks, capped at 500 SKUs." },
+];
+
 const saveBlob = ({ blob, filename }) => {
 	const url = URL.createObjectURL(blob);
 	const link = document.createElement("a");
@@ -44,6 +63,9 @@ const combineGps = (row) =>
 
 export const IntelligenceReportModal = ({ onClose }) => {
 	const [surveyPeriodId, setSurveyPeriodId] = useState("");
+	const [template, setTemplate] = useState("field_audit");
+	const [cadence, setCadence] = useState("daily");
+	const [includeGraphs, setIncludeGraphs] = useState(false);
 	const [advisory, setAdvisory] = useState("");
 	const [observations, setObservations] = useState("");
 	const [purchases, setPurchases] = useState("");
@@ -57,6 +79,9 @@ export const IntelligenceReportModal = ({ onClose }) => {
 	const [drafting, setDrafting] = useState(false);
 	const previewFrameRef = useRef(null);
 	const proofInputRefs = useRef({});
+
+	const selectedTemplate = REPORT_TEMPLATES.find((item) => item.id === template) || REPORT_TEMPLATES[0];
+	const selectedCadence = REPORT_CADENCES.find((item) => item.id === cadence) || REPORT_CADENCES[0];
 
 	useEffect(() => {
 		if (!surveyPeriodId) {
@@ -210,6 +235,9 @@ export const IntelligenceReportModal = ({ onClose }) => {
 				surveyPeriodId,
 				format,
 				notes: notes(),
+				template,
+				cadence,
+				includeGraphs,
 			});
 			saveBlob(file);
 			toast.success(format === "docx" ? "Word report downloaded." : "PDF report downloaded.");
@@ -231,6 +259,9 @@ export const IntelligenceReportModal = ({ onClose }) => {
 				surveyPeriodId,
 				format: "pdf",
 				notes: notes(),
+				template,
+				cadence,
+				includeGraphs,
 			});
 			setPreviewFile({ blob: asPdfBlob(file.blob), filename: file.filename });
 		} catch (error) {
@@ -325,6 +356,70 @@ export const IntelligenceReportModal = ({ onClose }) => {
 						</label>
 						<SurveyPeriodSelector value={surveyPeriodId} onChange={setSurveyPeriodId} />
 					</div>
+
+					<div className="grid gap-3 sm:grid-cols-2">
+						<label className="block">
+							<span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+								Report template
+							</span>
+							<select
+								value={template}
+								onChange={(e) => {
+									setTemplate(e.target.value);
+									setPreviewFile(null);
+								}}
+								className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800"
+							>
+								{REPORT_TEMPLATES.map((item) => (
+									<option key={item.id} value={item.id}>
+										{item.label}
+									</option>
+								))}
+							</select>
+							<p className="mt-1 text-[11px] text-slate-500">{selectedTemplate.hint}</p>
+						</label>
+
+						<label className="block">
+							<span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+								Report cadence / SKU scope
+							</span>
+							<select
+								value={cadence}
+								onChange={(e) => {
+									setCadence(e.target.value);
+									setPreviewFile(null);
+								}}
+								className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800"
+							>
+								{REPORT_CADENCES.map((item) => (
+									<option key={item.id} value={item.id}>
+										{item.label}
+									</option>
+								))}
+							</select>
+							<p className="mt-1 text-[11px] text-slate-500">{selectedCadence.hint}</p>
+						</label>
+					</div>
+
+					<label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+						<input
+							type="checkbox"
+							checked={includeGraphs}
+							onChange={(e) => {
+								setIncludeGraphs(e.target.checked);
+								setPreviewFile(null);
+							}}
+							className="mt-0.5"
+						/>
+						<span>
+							<span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+								Add graphs
+							</span>
+							<span className="mt-0.5 block text-[11px] text-slate-500">
+								Checked: add the portrait Queens vs store price graphs and variance chart. Unchecked: leave graphs out of the report.
+							</span>
+						</span>
+					</label>
 
 					<div className="flex items-center justify-between gap-2">
 						<p className="text-[11px] text-slate-500">

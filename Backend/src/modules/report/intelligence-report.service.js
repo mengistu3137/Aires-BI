@@ -5,6 +5,49 @@ import { GROQ_API_KEY } from "../../config/env.js";
 import { formatProductName } from "./report.utils.js";
 import { buildIntelligencePdf } from "./intelligence-report.pdf.js";
 import { buildIntelligenceDocx } from "./intelligence-report.docx.js";
+import { buildFieldAuditIntelligencePdf } from "./intelligence-report-field-audit.pdf.js";
+
+export const REPORT_TEMPLATES = {
+	classic: {
+		id: "classic",
+		label: "Classic benchmark dashboard",
+		description: "Existing landscape Queens vs competitor matrix with KPI cards.",
+	},
+	field_audit: {
+		id: "field_audit",
+		label: "Field audit dashboard",
+		description:
+			"Portrait Price Intelligence & Competitor Analysis layout (Gemini-style field audit).",
+	},
+};
+
+export const REPORT_CADENCES = {
+	daily: {
+		id: "daily",
+		label: "Daily",
+		skuLimit: 20,
+		frequencies: ["DAILY"],
+		subtitle: "Daily Fresh Product Field Audit",
+	},
+	weekly: {
+		id: "weekly",
+		label: "Weekly",
+		skuLimit: 100,
+		frequencies: ["DAILY", "WEEKLY"],
+		subtitle: "Weekly Fresh Product Field Audit",
+	},
+	monthly: {
+		id: "monthly",
+		label: "Monthly",
+		skuLimit: 500,
+		frequencies: ["DAILY", "WEEKLY", "MONTHLY"],
+		subtitle: "Monthly Fresh Product Field Audit",
+	},
+};
+
+const resolveCadence = (value) => REPORT_CADENCES[value] || REPORT_CADENCES.daily;
+const resolveTemplate = (value) =>
+	REPORT_TEMPLATES[value] ? value : "field_audit";
 
 const money = (value) => {
 	if (value === null || value === undefined || Number.isNaN(Number(value))) return null;
@@ -126,10 +169,20 @@ const cleanNotes = (notes = {}) => ({
 		: [],
 });
 
-export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCards = true }) => {
+export const buildIntelligenceReport = async ({
+	surveyPeriodId,
+	notes,
+	includeCards = true,
+	cadence = "daily",
+	template = "field_audit",
+	includeGraphs = false,
+}) => {
 	if (!surveyPeriodId) {
 		throw new ApiError(400, "Choose a survey period before generating the report.");
 	}
+
+	const cadenceConfig = resolveCadence(cadence);
+	const templateId = resolveTemplate(template);
 
 	const period = await prisma.surveyPeriod.findUnique({
 		where: { id: surveyPeriodId },
@@ -164,6 +217,7 @@ export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCa
 	const auditors = new Set();
 	const latest = new Map();
 	const products = new Map();
+	const fieldPhotos = [];
 
 	const coordsForAudit = (audit) => {
 		if (audit.startLatitude != null && audit.startLongitude != null) {
@@ -203,6 +257,18 @@ export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCa
 			if (!prev || new Date(observation.capturedAt) > new Date(prev.capturedAt)) {
 				latest.set(key, observation);
 			}
+			const urls = String(observation.evidencePhotoUrl || "")
+				.split(/[\s,]+/)
+				.map((value) => value.trim())
+				.filter(Boolean);
+			for (const url of urls) {
+				fieldPhotos.push({
+					location: audit.store?.name || observation.product.name,
+					gps: coordsForAudit(audit) || "—",
+					audio: "—",
+					proof: url,
+				});
+			}
 		}
 	}
 
@@ -223,14 +289,58 @@ export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCa
 		if (!benchmarkByProduct.has(row.productId)) benchmarkByProduct.set(row.productId, row);
 	}
 
-	const rows = [...products.values()]
+	const auditDay = new Date(period.startDate);
+	const sameAuditDay = (value) => {
+		if (!value) return false;
+		const a = new Date(value);
+		return (
+			a.getUTCFullYear() === auditDay.getUTCFullYear() &&
+			a.getUTCMonth() === auditDay.getUTCMonth() &&
+			a.getUTCDate() === auditDay.getUTCDate()
+		);
+	};
+
+	const allowedFrequencies = new Set(cadenceConfig.frequencies);
+	const sortedProducts = [...products.values()]
+		.filter((product) => allowedFrequencies.has(String(product.frequency || "WEEKLY").toUpperCase()))
 		.sort((a, b) => {
 			const seq = (a.sortOrder > 0 ? a.sortOrder : 999999) - (b.sortOrder > 0 ? b.sortOrder : 999999);
 			if (seq !== 0) return seq;
 			return String(a.category || "").localeCompare(String(b.category || ""))
 				|| String(a.name).localeCompare(String(b.name));
+		});
+
+	// If frequency filter empties the set (e.g. no DAILY products tagged), fall back to all then cap.
+	const scopedProducts = (
+		sortedProducts.length > 0 ? sortedProducts : [...products.values()].sort((a, b) => {
+			const seq = (a.sortOrder > 0 ? a.sortOrder : 999999) - (b.sortOrder > 0 ? b.sortOrder : 999999);
+			if (seq !== 0) return seq;
+			return String(a.name).localeCompare(String(b.name));
 		})
-		.map((product, index) => {
+	).slice(0, cadenceConfig.skuLimit);
+
+	const primaryStore =
+		stores.find((store) => /fresh\s*corner/i.test(store.name || "")) ||
+		stores.find((store) => /fresh/i.test(store.name || "")) ||
+		stores[0] ||
+		null;
+	const pricedCount = (storeId) =>
+		scopedProducts.reduce((count, product) => {
+			const observation = latest.get(`${product.id}|${storeId}`);
+			return count + (numericPrice(observation) !== null ? 1 : 0);
+		}, 0);
+	const rankedStores = [...stores].sort((a, b) => {
+		const rank = (store) => {
+			if (primaryStore && store.id === primaryStore.id) return 4000;
+			if (/market|garment|kotebe|atkilt/i.test(store.name || "")) return 3000;
+			if (/fresh\s*corner/i.test(store.name || "")) return 2000;
+			return 0;
+		};
+		return rank(b) - rank(a) || pricedCount(b.id) - pricedCount(a.id) || String(a.name).localeCompare(String(b.name));
+	});
+	const reportStores = templateId === "field_audit" ? rankedStores.slice(0, 3) : stores;
+
+	const rows = scopedProducts.map((product, index) => {
 			const queens = money(benchmarkByProduct.get(product.id)?.price);
 			const cells = stores.map((store) => {
 				const observation = latest.get(`${product.id}|${store.id}`) || null;
@@ -258,20 +368,51 @@ export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCa
 				lowest && queens
 					? Math.round(((lowest.price - queens) / queens) * 1000) / 10
 					: null;
+			const primaryCell = primaryStore
+				? cells.find((cell) => cell.storeId === primaryStore.id)
+				: null;
+			const primaryPrice = primaryCell?.price ?? null;
+			const primaryVariance =
+				queens !== null && primaryPrice !== null
+					? Math.round((queens - primaryPrice) * 100) / 100
+					: null;
+			const queensRow = benchmarkByProduct.get(product.id);
+			const queensOverride = Boolean(
+				queensRow && (sameAuditDay(queensRow.effectiveFrom) || sameAuditDay(queensRow.updatedAt)),
+			);
 			return {
 				no: index + 1,
 				name: formatProductName(product.name),
 				category: product.category || "General",
 				unit: product.unit || "pcs",
+				frequency: product.frequency || "WEEKLY",
 				queens: queens === null ? "—" : formatMoney(queens),
 				queensValue: queens,
+				queensOverride,
 				cells,
 				stock: cells.map((cell) => cell.note).filter(Boolean).join(" | ") || "—",
 				lowest: lowest ? `${formatMoney(lowest.price)} (${lowest.name})` : "—",
 				gap: gap === null ? "—" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}%`,
 				gapValue: gap,
+				primaryVariance,
+				primaryVarianceLabel: (() => {
+					if (primaryVariance !== null) {
+						return `${primaryVariance > 0 ? "+" : ""}${formatMoney(primaryVariance)}`;
+					}
+					if (primaryCell?.label === "N/F" || primaryCell?.label === "Out of Stock") {
+						return "N/A";
+					}
+					return "—";
+				})(),
 			};
 		});
+
+	if (rows.length === 0) {
+		throw new ApiError(
+			400,
+			`No products match the ${cadenceConfig.label.toLowerCase()} report scope (up to ${cadenceConfig.skuLimit} SKUs). Check product frequency tags or pick another cadence.`,
+		);
+	}
 
 	const gaps = rows.map((row) => row.gapValue).filter((value) => typeof value === "number");
 	const negative = gaps.filter((value) => value < 0);
@@ -308,49 +449,140 @@ export const buildIntelligenceReport = async ({ surveyPeriodId, notes, includeCa
 		};
 
 	const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))];
+	const cleanedNotes = cleanNotes(notes);
+	const listedLocations = new Set(
+		cleanedNotes.evidence.map((row) => String(row.location || "").trim().toLowerCase()).filter(Boolean),
+	);
+	for (const store of stores) {
+		const key = String(store.name || "").trim().toLowerCase();
+		if (!key || listedLocations.has(key)) continue;
+		cleanedNotes.evidence.push({
+			location: store.name,
+			gps: store.gps || "—",
+			audio: "—",
+			proof: store.gps ? "Survey visit GPS record" : "Survey visit record",
+		});
+		listedLocations.add(key);
+	}
+	for (const photo of fieldPhotos) {
+		cleanedNotes.evidence.push(photo);
+	}
+	const evidenceCount = cleanedNotes.evidence.length;
+	const receiptHint = cleanedNotes.purchases.match(/([\d,.]+)\s*ETB/i)?.[1] || null;
+	const overrideCount = rows.filter((row) => row.queensOverride).length;
+
+	const auditTimes = period.audits
+		.flatMap((audit) => [audit.startedAt, audit.completedAt])
+		.filter(Boolean)
+		.map((value) => new Date(value).getTime())
+		.filter((value) => Number.isFinite(value));
+	const formatEat = (ms) =>
+		new Date(ms).toLocaleTimeString("en-US", {
+			timeZone: "Africa/Addis_Ababa",
+			hour: "2-digit",
+			minute: "2-digit",
+		});
+	const auditWindow = auditTimes.length
+		? `${formatEat(Math.min(...auditTimes))} – ${formatEat(Math.max(...auditTimes))} EAT (${formatAuditDateCompact(period.startDate)})`
+		: formatAuditDateCompact(period.startDate);
+
 	return {
-		title: "COMPETITOR PRICE INTELLIGENCE & BENCHMARK DASHBOARD",
-		subtitle: `Carrefour Ethiopia / Queens Supermarket Benchmark vs. ${stores.map((store) => store.name).join(", ") || "competitor stores"} | ${period.name}`,
+		title:
+			templateId === "field_audit"
+				? "PRICE INTELLIGENCE & COMPETITOR ANALYSIS DASHBOARD"
+				: "COMPETITOR PRICE INTELLIGENCE & BENCHMARK DASHBOARD",
+		subtitle:
+			templateId === "field_audit"
+				? `Carrefour / Queen's Supermarket Ethiopia — ${cadenceConfig.subtitle} (SKUs 1–${rows.length})`
+				: `Carrefour Ethiopia / Queens Supermarket Benchmark vs. ${stores.map((store) => store.name).join(", ") || "competitor stores"} | ${period.name}`,
 		periodName: period.name,
 		auditDate: formatAuditDate(period.startDate),
 		auditDateShort: formatAuditDateShort(period.startDate),
 		auditDateCompact: formatAuditDateCompact(period.startDate),
-		platform: "Aires Business Intelligence Platform (#Arise BI)",
+		platform: "#Arise BI Intelligence",
 		scope: `${rows.length} Core SKUs (${categories.slice(0, 6).join(", ") || "Fresh"})`,
-		stores,
+		stores: reportStores,
+		primaryStore,
 		auditors: [...auditors],
 		rows,
+		withBenchmark,
+		gapCount,
+		overrideCount,
+		auditWindow,
+		cadence: cadenceConfig.id,
+		cadenceLabel: cadenceConfig.label,
+		skuLimit: cadenceConfig.skuLimit,
+		template: templateId,
+		includeGraphs: Boolean(includeGraphs),
+		fieldKpis: [
+			{
+				value: `${rows.length} SKUs`,
+				label: `TRACKED ${String(cadenceConfig.label).toUpperCase()} FRESH ITEMS`,
+			},
+			{
+				value: `${overrideCount} Override${overrideCount === 1 ? "" : "s"}`,
+				label: "UPDATED BENCHMARK PRICES TODAY",
+			},
+			{
+				value: receiptHint ? `${receiptHint} ETB` : `${gapCount} Gaps`,
+				label: receiptHint ? "MYSTERY SHOPPING RECEIPTS" : "STOCK / AVAILABILITY GAPS",
+			},
+			{
+				value: `${evidenceCount || [...latest.values()].length} ${evidenceCount ? "GPS & Logs" : "Captures"}`,
+				label: evidenceCount ? "VERIFIED FIELD EVIDENCE FILES" : "VERIFIED PRICE CAPTURES",
+			},
+		],
 		cards: [
 			{ label: "QUEENS / CARREFOUR BENCHMARK", value: `${withBenchmark} / ${rows.length} SKUs`, text: cards.benchmark },
 			{ label: "STREET MARKET ADVANTAGE", value: gapRange, text: cards.street },
 			{ label: "STOCK-OUT & BRAND ALERTS", value: `${gapCount} Key Gap${gapCount === 1 ? "" : "s"}`, text: cards.stock },
 			{ label: "FIELD VERIFICATION PROOF", value: "100% Audited", text: cards.verification },
 		],
-		notes: cleanNotes(notes),
+		notes: cleanedNotes,
 	};
 };
 
-export const generateIntelligenceReportFile = async ({ surveyPeriodId, notes, format }) => {
-	const model = await buildIntelligenceReport({ surveyPeriodId, notes });
+export const generateIntelligenceReportFile = async ({
+	surveyPeriodId,
+	notes,
+	format,
+	cadence = "daily",
+	template = "field_audit",
+	includeGraphs = false,
+}) => {
+	const model = await buildIntelligenceReport({
+		surveyPeriodId,
+		notes,
+		cadence,
+		template,
+		includeGraphs,
+	});
 	const slug = String(model.periodName || "survey")
 		.replace(/[^a-z0-9]+/gi, "_")
 		.replace(/^_|_$/g, "")
 		.slice(0, 60);
 	const date = new Date().toISOString().slice(0, 10);
+	const cadenceSlug = model.cadence || "daily";
+	const templateSlug = model.template || "field_audit";
 
 	if (format === "docx") {
+		// Field-audit Word uses the classic DOCX builder with the same scoped data model.
 		const buffer = await buildIntelligenceDocx(model);
 		return {
 			buffer,
-			filename: `Competitor_Price_Intelligence_${slug}_${date}.docx`,
+			filename: `Competitor_Price_Intelligence_${templateSlug}_${cadenceSlug}_${slug}_${date}.docx`,
 			contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		};
 	}
 
-	const buffer = await buildIntelligencePdf(model);
+	const buffer =
+		templateSlug === "field_audit"
+			? await buildFieldAuditIntelligencePdf(model)
+			: await buildIntelligencePdf(model);
+
 	return {
 		buffer,
-		filename: `Competitor_Price_Intelligence_${slug}_${date}.pdf`,
+		filename: `Competitor_Price_Intelligence_${templateSlug}_${cadenceSlug}_${slug}_${date}.pdf`,
 		contentType: "application/pdf",
 	};
 };
