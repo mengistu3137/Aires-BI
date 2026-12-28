@@ -8,40 +8,85 @@ import { drawIntelligenceGraphs } from "./intelligence-report.charts.js";
 const fontsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fonts");
 const uploadsRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../uploads");
 
-/** Visual system from the Dec 18 daily field-audit dashboard sample. */
+/** Light-mode Carrefour report identity from REPORT_SPEC. */
 const C = {
-	page: "#0B1220",
-	header: "#121A2B",
-	ink: "#0F172A",
+	page: "#FFFFFF",
+	header: "#FFFFFF",
+	ink: "#1E293B",
 	white: "#FFFFFF",
-	muted: "#94A3B8",
-	label: "#475569",
-	blue: "#38BDF8",
-	bluePill: "#2563EB",
-	yellow: "#FDE68A",
-	blueCell: "#DBEAFE",
-	rowAlt: "#0B1220",
-	grid: "#334155",
-	green: "#16A34A",
-	red: "#DC2626",
+	muted: "#64748B",
+	label: "#64748B",
+	blue: "#004E9E",
+	bluePill: "#004E9E",
+	yellow: "#FEF9C3",
+	blueCell: "#EFF6FF",
+	rowAlt: "#F8FAFC",
+	grid: "#CBD5E1",
+	green: "#0D8A4E",
+	red: "#E30613",
 	section: "#F8FAFC",
-	findingBorder: "#38BDF8",
-	recBorder: "#F59E0B",
-	tableHead: "#1E293B",
-	queensHead: "#1D4ED8",
+	findingBorder: "#004E9E",
+	recBorder: "#D97706",
+	tableHead: "#003876",
+	queensHead: "#003876",
 	category: "#DBEAFE",
-	quiet: "#94A3B8",
-	kpi: ["#2563EB", "#D97706", "#059669", "#111827"],
+	quiet: "#334155",
+	navy: "#003876",
+	kpi: ["#003876", "#003876", "#003876", "#003876"],
 };
 
+const quietText = (value) => String(value || "").replace(/\s+/g, " ").trim();
+
 const isQuiet = (value) =>
-	/^(Out of Stock|Not Avail\.?|Not Found|N\/F|N\/A|—|-)$/i.test(String(value || "").trim());
+	/^(Out of Stock|OOS\s*[–-]\s*Out of Stock|Not Avail\.?|Not Found|N\/F|N\/A|N\/A\s*[–-]\s*(Not Carried|Unit Mismatch)|—|-)$/i.test(
+		quietText(value),
+	);
 
 const displayQuiet = (value) => {
-	const text = String(value || "").trim();
-	if (/^N\/F$/i.test(text)) return "Not Found";
+	const text = quietText(value);
+	if (/^N\/F$/i.test(text) || /^Not Found$/i.test(text) || /^N\/A\s*[–-]\s*Not Carried$/i.test(text)) {
+		return "N/A –\nNot Carried";
+	}
+	if (/^N\/A\s*[–-]\s*Unit Mismatch$/i.test(text)) return "N/A –\nUnit Mismatch";
+	if (/^Out of Stock$/i.test(text) || /^OOS\s*[–-]\s*Out of Stock$/i.test(text)) return "OOS –\nOut of Stock";
 	if (/^Not Avail\.?$/i.test(text)) return "Not Avail.";
 	return text || "—";
+};
+
+const statusPill = (value) => {
+	const text = quietText(value);
+	if (/Unit Mismatch/i.test(text)) return { bg: "#FEF3C7", fg: "#B45309" };
+	if (/Out of Stock/i.test(text)) return { bg: "#FEE2E2", fg: "#B91C1C" };
+	if (/Not Carried/i.test(text) || isQuiet(text)) return { bg: "#E2E8F0", fg: "#334155" };
+	return null;
+};
+
+const statusColor = (value, fallback) => {
+	const pill = statusPill(value);
+	return pill ? pill.fg : fallback;
+};
+
+const drawStatusPill = (doc, text, x, y, width, height) => {
+	const pill = statusPill(text);
+	if (!pill) return false;
+	const label = quietText(text);
+	let size = 5.2;
+	doc.font("DejaVu-Bold").fontSize(size);
+	while (doc.widthOfString(label) > width - 10 && size > 3.4) {
+		size -= 0.2;
+		doc.font("DejaVu-Bold").fontSize(size);
+	}
+	const pillW = Math.min(width - 4, Math.max(36, doc.widthOfString(label) + 8));
+	const pillH = 11;
+	const px = x + (width - pillW) / 2;
+	const py = y + Math.max(3, (height - pillH) / 2);
+	doc.roundedRect(px, py, pillW, pillH, 5).fill(pill.bg);
+	doc.fillColor(pill.fg).font("DejaVu-Bold").fontSize(size).text(label, px + 2, py + 2.4, {
+		width: pillW - 4,
+		align: "center",
+		lineBreak: false,
+	});
+	return true;
 };
 
 const displayUnit = (unit) => {
@@ -64,15 +109,7 @@ const displayCategory = (category) => {
 
 const categoryKey = (category) => displayCategory(category);
 
-const storeColumnTitle = (store, primary) => {
-	if (primary && store.id === primary.id) return "Fresh\nCorner (VAT\nIncl.)";
-	if (/fresh\s*corner/i.test(store.name || "")) return "Fresh\nCorner (VAT\nIncl.)";
-	const short = String(store.name || "Market")
-		.replace(/\s+-\s+.*$/, "")
-		.replace(/Vegetable\s+/i, "")
-		.trim();
-	return short || store.name;
-};
+const storeColumnTitle = (store) => String(store.name || "Competitor");
 
 const localProofPath = (proof) => {
 	const value = String(proof || "").trim();
@@ -101,14 +138,14 @@ const paintPage = (doc) => {
 	doc.restore();
 };
 
-/**
- * Letter portrait daily dashboard matching the Dec 18 Price Intelligence sample.
- */
-export const buildFieldAuditIntelligencePdf = (model) => {
+	/**
+	 * A4 portrait Carrefour / Queens price intelligence report.
+	 */
+	export const buildFieldAuditIntelligencePdf = (model) => {
 	const doc = new PDFDocument({
-		size: "LETTER",
+		size: "A4",
 		layout: "portrait",
-		margins: { top: 28, bottom: 32, left: 28, right: 28 },
+		margins: { top: 34, bottom: 34, left: 40, right: 40 },
 		bufferPages: true,
 		info: {
 			Title: model.title,
@@ -124,16 +161,16 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	paintPage(doc);
 	doc.on("pageAdded", () => paintPage(doc));
 
-	const left = 28;
-	const width = doc.page.width - 56;
-	const pageBottom = () => doc.page.height - 30;
-	let y = 26;
+	const left = 40;
+	const width = doc.page.width - 80;
+	const pageBottom = () => doc.page.height - 36;
+	let y = 28;
 
 	let matrixOpen = false;
 	const ensureSpace = (needed) => {
 		if (y + needed <= pageBottom()) return false;
 		doc.addPage();
-		y = 26;
+		y = 28;
 		return true;
 	};
 
@@ -148,39 +185,52 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 		.slice(0, 10);
 	const auditStamp = model.auditDateCompact || model.auditDate;
 
-	const headerH = 78;
-	doc.roundedRect(left, y, width, headerH, 4).fill(C.header);
-	doc.fillColor(C.white).font("DejaVu-Bold").fontSize(15).text(
-		"PRICE INTELLIGENCE & COMPETITOR",
-		left + 14,
-		y + 12,
-		{ width: width - 188, lineBreak: false },
+	const headerH = 86;
+	doc.fillColor(C.navy).font("DejaVu-Bold").fontSize(13).text(
+		"PRICE INTELLIGENCE & COMPETITOR ANALYSIS DASHBOARD",
+		left,
+		y,
+		{ width: width - 168 },
 	);
-	doc.text("ANALYSIS DASHBOARD", left + 14, y + 30, { width: width - 188, lineBreak: false });
-	doc.fillColor("#CBD5E1").font("DejaVu").fontSize(7.2).text(
-		`Carrefour / Queen's Supermarket Ethiopia — ${cadenceLabel} Fresh Product Field Audit (SKUs 1–${skuCount})`,
-		left + 14,
-		y + 50,
-		{ width: width - 188 },
+	doc.fillColor(C.muted).font("DejaVu").fontSize(7.2).text(
+		model.subtitle || "Carrefour / Queen's Supermarket Ethiopia — Field Audit",
+		left,
+		y + 32,
+		{ width: width - 168 },
 	);
+	doc.fillColor(C.ink).font("DejaVu").fontSize(6.6).text(
+		`Target stores: ${stores.map((store) => store.name).join(", ") || "—"}`,
+		left,
+		y + 46,
+		{ width: width - 168 },
+	);
+	doc.text(`Audit window: ${model.auditWindow || model.periodName || "—"}`, left, y + 58, {
+		width: width - 168,
+	});
 
 	const pillW = 148;
 	const pillH = 18;
-	const pillX = left + width - pillW - 12;
-	doc.roundedRect(pillX, y + 14, pillW, pillH, 9).fill(C.bluePill);
+	const pillX = left + width - pillW;
+	doc.roundedRect(pillX, y + 2, pillW, pillH, 9).fill(C.bluePill);
 	doc.fillColor(C.white).font("DejaVu-Bold").fontSize(6.8).text(
 		`AUDIT DATE: ${String(auditStamp).toUpperCase()}`,
 		pillX,
-		y + 18.5,
+		y + 6.5,
 		{ width: pillW, align: "center", lineBreak: false },
 	);
-	doc.fillColor(C.muted).font("DejaVu").fontSize(6.6).text(
-		`Platform: ${model.platform || "#Arise BI Intelligence"}`,
-		pillX - 10,
-		y + 38,
-		{ width: pillW + 10, align: "right" },
+	doc.fillColor(C.navy).font("DejaVu-Bold").fontSize(6.4).text(
+		"Prepared by Aries Communication PLC",
+		pillX - 8,
+		y + 26,
+		{ width: pillW + 8, align: "right" },
 	);
-	y += headerH + 8;
+	doc.fillColor(C.muted).font("DejaVu").fontSize(6.4).text(
+		`Platform: ${model.platform || "#Arise BI Intelligence"}`,
+		pillX - 8,
+		y + 38,
+		{ width: pillW + 8, align: "right" },
+	);
+	y += headerH;
 
 	const metaRows = [
 		[
@@ -223,17 +273,29 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	const kpiH = 56;
 	kpis.slice(0, 4).forEach((kpi, i) => {
 		const x = left + i * (kpiW + kpiGap);
-		doc.roundedRect(x, y, kpiW, kpiH, 3).fill(C.white);
-		doc.fillColor(C.kpi[i] || C.ink).font("DejaVu-Bold").fontSize(String(kpi.value).length > 14 ? 9.5 : 12).text(kpi.value, x + 4, y + 8, {
+		doc.rect(x, y, kpiW, kpiH).fill("#F8FAFC");
+		doc.rect(x, y, kpiW, 3).fill(C.navy);
+		doc.strokeColor("#CBD5E1").lineWidth(0.7).rect(x, y, kpiW, kpiH).stroke();
+		const kpiColor = kpi.tone === "good" ? C.green : kpi.tone === "alert" ? C.red : C.navy;
+		doc.fillColor(kpiColor).font("DejaVu-Bold").fontSize(String(kpi.value).length > 14 ? 9.5 : 12).text(kpi.value, x + 4, y + 10, {
 			width: kpiW - 8,
 			align: "center",
 		});
-		doc.fillColor(C.label).font("DejaVu").fontSize(5.5).text(kpi.label, x + 6, y + 34, {
+		doc.fillColor(C.label).font("DejaVu").fontSize(5.3).text(kpi.label, x + 6, y + 34, {
 			width: kpiW - 12,
 			align: "center",
 		});
 	});
 	y += kpiH + 8;
+
+	const assortment = model.assortment || {};
+	const exactLabel =
+		assortment.exactMatchAverage === null || assortment.exactMatchAverage === undefined
+			? "No exact match"
+			: `${assortment.exactMatchAverage > 0 ? "+" : ""}${Number(assortment.exactMatchAverage).toFixed(1)}%`;
+	const assortmentLine = `Assortment: ${assortment.skuCount || skuCount} benchmark SKUs audited. Queens exclusivity ${Number(assortment.exclusivityRate || 0).toFixed(1)}% (${assortment.exclusiveCount || 0} SKUs not carried by the compared stores). Exact-match price difference vs Fresh Corner ${exactLabel} across ${assortment.exactMatchCount || 0} SKUs. Field verification coverage ${Number(assortment.verificationCoverage || 0).toFixed(1)}%. Substitute observations are kept out of these figures.`;
+	doc.fillColor(C.ink).font("DejaVu").fontSize(6.4).text(model.executiveSummary || assortmentLine, left, y, { width });
+	y = doc.y + 8;
 
 	doc.rect(left, y, width, 28).fill(C.section);
 	doc.rect(left, y, 5, 28).fill(C.blue);
@@ -246,36 +308,36 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	y += 34;
 
 	const legend = overrideNames.length
-		? `Legend: Yellow Highlight = Today's ${auditStamp} Benchmark Override (${overrideNames.join(", ")}). Blue Highlight = standing Queens benchmark sheet value. Grey Highlight = out of stock / not found. Variance = Benchmark minus Fresh Corner (negative means Carrefour/Queen's is cheaper).`
-		: `Legend: Yellow Highlight = Queens/Carrefour benchmark override on this audit date. Blue Highlight = standing Queens benchmark sheet value. Grey Highlight = out of stock / not found. Variance = Benchmark minus Fresh Corner (negative means Carrefour/Queen's is cheaper).`;
-	doc.fillColor("#E2E8F0").font("DejaVu-Oblique").fontSize(6.2).text(legend, left, y, { width });
+		? `Legend: Yellow Highlight = Today's ${auditStamp} Benchmark Override (${overrideNames.join(", ")}). Blue Highlight = standing Queens benchmark sheet value. Grey = N/A – Not Carried. Amber = N/A – Unit Mismatch. Red = OOS – Out of Stock. Variance uses exact-match prices only. Substitute items are listed in Annex I and are excluded from the price comparison.`
+		: `Legend: Yellow Highlight = Queens/Carrefour benchmark override on this audit date. Blue Highlight = standing Queens benchmark sheet value. Grey = N/A – Not Carried. Amber = N/A – Unit Mismatch. Red = OOS – Out of Stock. Variance uses exact-match prices only. Substitute items are listed in Annex I and are excluded from the price comparison.`;
+	doc.fillColor(C.muted).font("DejaVu-Oblique").fontSize(6.2).text(legend, left, y, { width });
 	y = doc.y + 8;
 
 	const colNo = 18;
-	const colUnit = 36;
-	const colQueens = 58;
-	const colVar = 48;
-	const colName = 92;
+	const colUnit = 32;
+	const colQueens = 72;
+	const colVar = 46;
+	const colName = 86;
 	const remaining = width - colNo - colName - colUnit - colQueens - colVar;
-	const storeW = stores.length ? remaining / (stores.length + 1.2) : remaining / 2;
+	const storeW = stores.length ? remaining / (stores.length + 1.15) : remaining / 2;
 	const colNotes = remaining - storeW * stores.length;
 	const columns = [
 		{ key: "no", title: "#", width: colNo, align: "center" },
 		{ key: "name", title: "Product Name (SKU)", width: colName, align: "left" },
 		{ key: "unit", title: "Unit", width: colUnit, align: "center" },
-		{ key: "queens", title: "Carrefour /\nQueen's\nBenchmark", width: colQueens, align: "center" },
+		{ key: "queens", title: "Carrefour / Queen's Benchmark", width: colQueens, align: "center" },
 		...stores.map((store) => ({
 			key: store.id,
-			title: storeColumnTitle(store, primary),
+			title: storeColumnTitle(store),
 			width: storeW,
 			align: "center",
 		})),
-		{ key: "variance", title: "Var. vs\nFresh\nCorner", width: colVar, align: "center" },
-		{ key: "notes", title: "Substitute / Field\nGrade Notes", width: colNotes, align: "left" },
+		{ key: "variance", title: "Var. vs Primary", width: colVar, align: "center" },
+		{ key: "notes", title: "Substitute / Field Grade Notes", width: colNotes, align: "left" },
 	];
 
 	const drawTableHeader = () => {
-		const h = 34;
+		const h = 42;
 		ensureSpace(h + 20);
 		matrixOpen = true;
 		let x = left;
@@ -296,7 +358,7 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 		const h = 14;
 		if (ensureSpace(h + 40) && matrixOpen) drawTableHeader();
 		doc.rect(left, y, width, h).fill(C.category);
-		doc.fillColor("#1D4ED8").font("DejaVu-Bold").fontSize(6.6).text(label, left + 4, y + 3.4, {
+		doc.fillColor(C.navy).font("DejaVu-Bold").fontSize(6.6).text(label, left + 4, y + 3.4, {
 			width: width - 8,
 			lineBreak: false,
 		});
@@ -327,10 +389,7 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 			name: row.name,
 			unit: displayUnit(row.unit),
 			queens: row.queens,
-			variance:
-				row.primaryVarianceLabel === "N/A" && row.queens && row.queens !== "—"
-					? "Sub."
-					: row.primaryVarianceLabel || "—",
+			variance: row.primaryVarianceLabel || "—",
 			notes: row.stock && row.stock !== "—" ? row.stock : "—",
 		};
 		stores.forEach((store) => {
@@ -342,47 +401,56 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 		const nameH = doc.heightOfString(String(values.name), { width: colName - 6 });
 		doc.font("DejaVu").fontSize(5.9);
 		const noteH = doc.heightOfString(String(values.notes), { width: colNotes - 6 });
-		const h = Math.max(24, nameH + 10, noteH + 10);
+		doc.font("DejaVu-Oblique").fontSize(5.5);
+		const statusH = Math.max(
+			0,
+			...stores.map((store) =>
+				doc.heightOfString(String(values[store.id] || "—"), { width: Math.max(12, storeW - 6), align: "center" }),
+			),
+		);
+		const h = Math.max(26, nameH + 10, noteH + 10, statusH + 10);
 
 		if (y + h > pageBottom()) {
 			doc.addPage();
-			y = 26;
+			y = 28;
 			drawTableHeader();
 		}
 
-		const alt = rowIndex % 2 === 1;
+		const alt = rowIndex % 2 === 0;
 		let x = left;
 		columns.forEach((col) => {
 			let fill = alt ? C.rowAlt : C.white;
-			let textColor = alt ? C.white : C.ink;
+			let textColor = C.ink;
 			if (col.key === "queens") {
 				fill = row.queensOverride ? C.yellow : C.blueCell;
-				textColor = row.queensOverride ? "#92400E" : "#1D4ED8";
+				textColor = C.navy;
 			}
 			doc.rect(x, y, col.width, h).fill(fill);
 
 			const cellText = String(values[col.key] ?? "—");
+			const storeCol = stores.some((store) => store.id === col.key);
 			if (col.key === "variance") {
-				if (cellText.startsWith("+")) textColor = C.green;
-				else if (cellText.startsWith("-")) textColor = C.red;
+				if (cellText.startsWith("-")) textColor = C.green;
+				else if (cellText.startsWith("+")) textColor = C.red;
 				else if (cellText === "Sub." || cellText === "N/A") textColor = C.blue;
-			} else if (col.key !== "queens" && isQuiet(cellText)) {
-				textColor = C.quiet;
+			}
+
+			if (storeCol && isQuiet(cellText) && drawStatusPill(doc, cellText, x, y, col.width, h)) {
+				x += col.width;
+				return;
 			}
 
 			doc.fillColor(textColor)
 				.font(
-					col.key === "name" || col.key === "no" || col.key === "queens" || col.key === "variance"
+					col.key === "name" || col.key === "no" || col.key === "queens" || col.key === "variance" || (!isQuiet(cellText) && storeCol)
 						? "DejaVu-Bold"
-						: isQuiet(cellText)
-							? "DejaVu-Oblique"
-							: "DejaVu",
+						: "DejaVu",
 				)
-				.fontSize(col.key === "notes" ? 5.9 : 6.7)
-				.text(cellText, x + 3, y + 5, {
+				.fontSize(col.key === "notes" ? 5.9 : 6.5)
+				.text(cellText, x + 3, y + 4, {
 					width: col.width - 6,
-					align: col.align,
-					height: h - 7,
+					align: storeCol || col.key === "queens" || col.key === "variance" ? "right" : col.align,
+					height: h - 6,
 				});
 			x += col.width;
 		});
@@ -391,18 +459,91 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	});
 	matrixOpen = false;
 
+	const drawAnnex = () => {
+		doc.addPage();
+		y = 28;
+		doc.rect(left, y, width, 22).fill(C.section);
+		doc.rect(left, y, 5, 22).fill("#004E9E");
+		doc.fillColor(C.ink).font("DejaVu-Bold").fontSize(7.2).text(
+			"ANNEX I: MARKET ALTERNATIVE & SUBSTITUTE OBSERVATIONS (NON-COMPARATIVE)",
+			left + 12,
+			y + 6.5,
+			{ width: width - 18 },
+		);
+		y += 28;
+		doc.rect(left, y, width, 28).fill("#EFF6FF");
+		doc.fillColor("#1E293B").font("DejaVu").fontSize(6.1).text(
+			"Note: Substitute items below were recorded via Mystery Shopping for market awareness only and are excluded from Carrefour / Queen's direct price-index calculations.",
+			left + 8,
+			y + 6,
+			{ width: width - 16 },
+		);
+		y += 34;
+
+		const annexCols = [
+			{ key: "sku", title: "Missing Benchmark SKU", width: width * 0.24 },
+			{ key: "store", title: "Competitor Store", width: width * 0.22 },
+			{ key: "substitute", title: "Observed Substitute Brand & Unit", width: width * 0.26 },
+			{ key: "price", title: "Substitute Price (ETB)", width: width * 0.14 },
+			{ key: "ref", title: "Receipt / Audit Ref", width: width * 0.14 },
+		];
+		const drawAnnexHeader = () => {
+			let ax = left;
+			doc.rect(left, y, width, 24).fill(C.tableHead);
+			annexCols.forEach((col) => {
+				doc.fillColor(C.white).font("DejaVu-Bold").fontSize(5.6).text(col.title, ax + 3, y + 5, {
+					width: col.width - 6,
+					height: 16,
+				});
+				ax += col.width;
+			});
+			y += 24;
+		};
+		drawAnnexHeader();
+		const annexRows = (model.substitutes || []).length
+			? model.substitutes
+			: [{ sku: "—", store: "—", substitute: "No substitute observations were recorded.", price: "—", ref: "—" }];
+		annexRows.forEach((row, index) => {
+			doc.font("DejaVu").fontSize(6);
+			const rh = Math.max(
+				16,
+				Math.max(...annexCols.map((col) => doc.heightOfString(String(row[col.key] || "—"), { width: col.width - 6 }))) + 6,
+			);
+			if (y + rh > pageBottom()) {
+				doc.addPage();
+				y = 28;
+				drawAnnexHeader();
+			}
+			let ax = left;
+			const alt = index % 2 === 0;
+			annexCols.forEach((col) => {
+				doc.rect(ax, y, col.width, rh).fill(alt ? C.rowAlt : C.white);
+				doc.fillColor(C.ink).font(col.key === "price" ? "DejaVu-Bold" : "DejaVu").fontSize(6).text(
+					String(row[col.key] || "—"),
+					ax + 3,
+					y + 4,
+					{ width: col.width - 6, height: rh - 6 },
+				);
+				ax += col.width;
+			});
+			y += rh;
+		});
+	};
+
+	drawAnnex();
+
 	if (model.includeGraphs) {
 		doc.addPage();
-		y = 26;
-		drawIntelligenceGraphs(doc, model, { left, width, pageTop: 26, dark: true });
+		y = 28;
+		drawIntelligenceGraphs(doc, model, { left, width, pageTop: 28, dark: false });
 	}
 
 	doc.addPage();
-	y = 26;
+	y = 28;
 	doc.rect(left, y, width, 22).fill(C.section);
 	doc.rect(left, y, 5, 22).fill(C.blue);
 	doc.fillColor(C.ink).font("DejaVu-Bold").fontSize(8).text(
-		"2. KEY MARKET INTELLIGENCE, TAX STRUCTURE & OPERATIONAL RECOMMENDATIONS",
+		"KEY MARKET INTELLIGENCE & STRATEGIC ADVISORY",
 		left + 12,
 		y + 6.5,
 		{ width: width - 18, lineBreak: false },
@@ -476,9 +617,11 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	});
 
 	doc.addPage();
-	y = 26;
-	doc.roundedRect(left, y, width, 48, 4).fill(C.header);
-	doc.fillColor(C.white).font("DejaVu-Bold").fontSize(12).text(
+	y = 28;
+	doc.rect(left, y, width, 48).fill("#F8FAFC");
+	doc.rect(left, y, width, 3).fill(C.navy);
+	doc.strokeColor("#CBD5E1").rect(left, y, width, 48).stroke();
+	doc.fillColor(C.navy).font("DejaVu-Bold").fontSize(12).text(
 		"FIELD VERIFICATION & AUDIT EVIDENCE APPENDIX",
 		left + 12,
 		y + 10,
@@ -540,7 +683,7 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 		const h = 15;
 		if (y + h > pageBottom()) {
 			doc.addPage();
-			y = 26;
+			y = 28;
 		}
 		const values = {
 			no: String(row.no),
@@ -550,17 +693,10 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 			flag: row.queensOverride ? "Today override" : "Standing sheet",
 		};
 		bx = left;
-		const alt = index % 2 === 1;
+		const alt = index % 2 === 0;
 		benchCols.forEach((col) => {
 			const fill = col.key === "queens" ? (row.queensOverride ? C.yellow : C.blueCell) : alt ? C.rowAlt : C.white;
-			const color =
-				col.key === "queens"
-					? row.queensOverride
-						? "#92400E"
-						: "#1D4ED8"
-					: alt
-						? C.white
-						: C.ink;
+			const color = col.key === "queens" ? C.navy : C.ink;
 			doc.rect(bx, y, col.width, h).fill(fill);
 			doc.fillColor(color).font(col.key === "queens" || col.key === "name" ? "DejaVu-Bold" : "DejaVu").fontSize(6.2).text(
 				String(values[col.key]),
@@ -573,7 +709,7 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 		y += h;
 	});
 	y += 6;
-	doc.fillColor("#CBD5E1").font("DejaVu-Oblique").fontSize(6.2).text(
+	doc.fillColor(C.muted).font("DejaVu-Oblique").fontSize(6.2).text(
 		`Figure A1: Client Benchmark Reference Sheet integrated with ${auditStamp} daily overrides${
 			overrideNames.length ? ` (${overrideNames.join(", ")})` : ""
 		}.`,
@@ -595,10 +731,10 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	y += 18;
 
 	const eCols = [
-		{ key: "location", title: "Location / Site", width: width * 0.24 },
-		{ key: "proof", title: "Evidence File / Media Type", width: width * 0.26 },
-		{ key: "gps", title: "Timestamp & Coordinates", width: width * 0.24 },
-		{ key: "audio", title: "Audit Verification Details", width: width * 0.26 },
+		{ key: "location", title: "Location", width: width * 0.24 },
+		{ key: "proof", title: "Media Type", width: width * 0.26 },
+		{ key: "gps", title: "Timestamp & GPS Coordinates", width: width * 0.24 },
+		{ key: "audio", title: "Security / Access Notes", width: width * 0.26 },
 	];
 	const drawEvidenceHeader = () => {
 		ensureSpace(36);
@@ -632,14 +768,14 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 		);
 		if (y + rh > pageBottom()) {
 			doc.addPage();
-			y = 26;
+			y = 28;
 			drawEvidenceHeader();
 		}
 		let ex = left;
-		const alt = index % 2 === 1;
+		const alt = index % 2 === 0;
 		eCols.forEach((col) => {
 			doc.rect(ex, y, col.width, rh).fill(alt ? C.rowAlt : C.white);
-			doc.fillColor(alt ? C.white : C.ink).font("DejaVu").fontSize(6).text(String(texts[col.key]), ex + 4, y + 5, {
+			doc.fillColor(C.ink).font("DejaVu").fontSize(6).text(String(texts[col.key]), ex + 4, y + 5, {
 				width: col.width - 8,
 				height: rh - 8,
 			});
@@ -653,72 +789,94 @@ export const buildFieldAuditIntelligencePdf = (model) => {
 	doc.rect(left, y, width, 16).fill(C.section);
 	doc.rect(left, y, 5, 16).fill(C.blue);
 	doc.fillColor(C.ink).font("DejaVu-Bold").fontSize(7).text(
-		`APPENDIX C: MYSTERY SHOPPING PURCHASE RECEIPTS (${/fresh/i.test(primaryName) ? "FRESH CORNER" : primaryName.toUpperCase()})`,
+		"APPENDIX C: MYSTERY SHOPPING FISCAL INVOICES / ERCA VOUCHERS",
 		left + 10,
 		y + 4.5,
 		{ width: width - 16, lineBreak: false },
 	);
 	y += 20;
 
-	const purchaseText = plainText(
-		model.notes?.purchases || "No mystery shopping receipt lines were entered for this audit.",
-	);
-	doc.fillColor("#E2E8F0").font("DejaVu").fontSize(6.3).text(purchaseText, left, y, { width });
-	y = doc.y + 8;
+	const invoices = (model.invoices || []).length
+		? model.invoices
+		: [
+				{
+					store: primaryName,
+					invoiceNo: "not recorded",
+					lines: [],
+					totalEtb: null,
+					note: plainText(model.notes?.purchases || "No mystery shopping fiscal invoice was recorded."),
+				},
+			];
+	invoices.forEach((invoice) => {
+		ensureSpace(48);
+		doc.fillColor(C.ink).font("DejaVu-Bold").fontSize(6.6).text(
+			`Store Name: ${invoice.store || "—"}`,
+			left,
+			y,
+			{ width },
+		);
+		y = doc.y + 2;
+		doc.fillColor(C.ink).font("DejaVu").fontSize(6.3).text(
+			`FS/Invoice No.: ${invoice.invoiceNo || "not recorded"}`,
+			left,
+			y,
+			{ width },
+		);
+		y = doc.y + 2;
+		doc.fillColor(C.muted).font("DejaVu").fontSize(6.1).text(plainText(invoice.note || ""), left, y, { width });
+		y = doc.y + 6;
 
-	const receiptRows = rows
-		.map((row) => {
-			const cell = (row.cells || []).find((item) => item.storeId === primary?.id);
-			return {
-				name: row.name,
-				unit: displayUnit(row.unit),
-				price: displayQuiet(cell?.label || "—"),
-				note: cell?.note || "—",
-			};
-		})
-		.filter((row) => row.price && row.price !== "—");
-
-	const rCols = [
-		{ key: "name", title: "Product Description", width: width * 0.4 },
-		{ key: "unit", title: "Unit", width: width * 0.14 },
-		{ key: "price", title: "Fresh Corner Price (ETB)", width: width * 0.22 },
-		{ key: "note", title: "Field / Receipt Note", width: width * 0.24 },
-	];
-	ensureSpace(36);
-	let rx = left;
-	doc.rect(left, y, width, 16).fill(C.tableHead);
-	rCols.forEach((col) => {
-		doc.fillColor(C.white).font("DejaVu-Bold").fontSize(6).text(col.title, rx + 3, y + 4, { width: col.width - 6 });
-		rx += col.width;
-	});
-	y += 16;
-	(receiptRows.length ? receiptRows : [{ name: "—", unit: "—", price: "—", note: "No Fresh Corner prices captured." }]).forEach(
-		(row, index) => {
-			doc.font("DejaVu").fontSize(6);
-			const rh = Math.max(16, doc.heightOfString(String(row.note), { width: rCols[3].width - 6 }) + 6);
+		const rCols = [
+			{ key: "name", title: "Itemized Weights & Prices", width: width * 0.4 },
+			{ key: "unit", title: "Weight / Unit", width: width * 0.2 },
+			{ key: "price", title: "Price (ETB)", width: width * 0.18 },
+			{ key: "note", title: "Receipt Note", width: width * 0.22 },
+		];
+		ensureSpace(36);
+		let rx = left;
+		doc.rect(left, y, width, 16).fill(C.tableHead);
+		rCols.forEach((col) => {
+			doc.fillColor(C.white).font("DejaVu-Bold").fontSize(6).text(col.title, rx + 3, y + 4, { width: col.width - 6 });
+			rx += col.width;
+		});
+		y += 16;
+		const lines = (invoice.lines || []).length
+			? invoice.lines
+			: [{ name: "No itemized fiscal invoice lines recorded", unit: "—", price: "—", note: "—" }];
+		lines.forEach((row, index) => {
+			const rh = 16;
 			if (y + rh > pageBottom()) {
 				doc.addPage();
-				y = 26;
+				y = 28;
 			}
 			rx = left;
-			const alt = index % 2 === 1;
 			rCols.forEach((col) => {
-				doc.rect(rx, y, col.width, rh).fill(alt ? C.rowAlt : C.white);
-				doc.fillColor(alt ? C.white : isQuiet(row[col.key]) ? C.quiet : C.ink)
-					.font(col.key === "price" ? "DejaVu-Bold" : "DejaVu")
-					.fontSize(6.1)
-					.text(String(row[col.key]), rx + 3, y + 3.5, { width: col.width - 6, height: rh - 5 });
+				doc.rect(rx, y, col.width, rh).fill(index % 2 === 0 ? C.rowAlt : C.white);
+				doc.fillColor(C.ink).font(col.key === "price" ? "DejaVu-Bold" : "DejaVu").fontSize(6.1).text(
+					String(row[col.key] || "—"),
+					rx + 3,
+					y + 3.5,
+					{ width: col.width - 6, align: col.key === "price" ? "right" : "left" },
+				);
 				rx += col.width;
 			});
 			y += rh;
-		},
-	);
+		});
+		y += 4;
+		doc.fillColor(C.navy).font("DejaVu-Bold").fontSize(7).text(
+			`Total ETB paid: ${invoice.totalEtb == null ? "—" : Number(invoice.totalEtb).toFixed(2)}`,
+			left,
+			y,
+			{ width },
+		);
+		y += 16;
+	});
 
 	const range = doc.bufferedPageRange();
 	for (let i = range.start; i < range.start + range.count; i += 1) {
 		doc.switchToPage(i);
 		doc.page.margins.bottom = 0;
-		const fy = doc.page.height - 22;
+		const fy = doc.page.height - 24;
 		doc.fillColor(C.muted).font("DejaVu").fontSize(6.4).text(
 			`Aires Business Intelligence Platform — Confidential Competitor Audit (${auditStamp})`,
 			left,
