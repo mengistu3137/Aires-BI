@@ -2,6 +2,8 @@ import React from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { LoginPage } from "@/features/auth/pages/LoginPage.jsx";
 import { ChangePasswordPage } from "@/features/auth/pages/ChangePasswordPage.jsx";
+import { ForgotPasswordPage } from "@/features/auth/pages/ForgotPasswordPage.jsx";
+import { ResetPasswordPage } from "@/features/auth/pages/ResetPasswordPage.jsx";
 import { SurveyorHomePage } from "@/features/survey/pages/SurveyorHomePage.jsx";
 import { Survey } from "@/features/survey/pages/Survery.jsx";
 import { SurveyProgress } from "@/features/survey/pages/SurveyProgress.jsx";
@@ -93,6 +95,14 @@ export const router = createBrowserRouter([
 	{
 		path: "/login",
 		element: <LoginPage />,
+	},
+	{
+		path: "/forgot-password",
+		element: <ForgotPasswordPage />,
+	},
+	{
+		path: "/reset-password",
+		element: <ResetPasswordPage />,
 	},
 	{
 		path: "/change-password",
