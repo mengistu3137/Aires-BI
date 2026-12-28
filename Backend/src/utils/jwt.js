@@ -12,3 +12,10 @@ export const signToken = (payload) => {
 export const verifyToken = (token) => {
     return jwt.verify(token, JWT_SECRET);
 };
+
+// Tokens issued before a password reset are no longer accepted.
+export const issuedBeforePasswordReset = (decoded, passwordResetAt) => {
+    if (!passwordResetAt) return false;
+    const resetAtSeconds = Math.floor(new Date(passwordResetAt).getTime() / 1000);
+    return !decoded?.iat || decoded.iat < resetAtSeconds;
+};

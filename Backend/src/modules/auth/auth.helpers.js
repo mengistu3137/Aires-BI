@@ -10,7 +10,7 @@ export const comparePassword = async (plainPassword, hash) => {
 };
 
 export const sanitizeUser = (user) => {
-  const { passwordHash, ...safeUser } = user;
+  const { passwordHash, passwordResetAt, ...safeUser } = user;
   return safeUser;
 };
 

@@ -1,5 +1,5 @@
 import { Server as SocketIOServer } from "socket.io";
-import { verifyToken } from "../utils/jwt.js";
+import { issuedBeforePasswordReset, verifyToken } from "../utils/jwt.js";
 import prisma from "./db.js";
 
 let io = null;
@@ -39,6 +39,7 @@ export const initSocket = (httpServer) => {
           name: true,
           role: true,
           active: true,
+          passwordResetAt: true,
         },
       });
 
@@ -50,8 +51,13 @@ export const initSocket = (httpServer) => {
         return next(new Error("User account is deactivated."));
       }
 
+      const { passwordResetAt, ...socketUser } = user;
+      if (issuedBeforePasswordReset(decoded, passwordResetAt)) {
+        return next(new Error("Password was reset. Please sign in again."));
+      }
+
       // Attach user details to socket instance
-      socket.user = user;
+      socket.user = socketUser;
       next();
     } catch (err) {
       console.warn(`🔒 [Socket Handshake Rejected]: ${err.message}`);
