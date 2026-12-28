@@ -102,10 +102,12 @@ model User {
   phone        String? @unique
   passwordHash String?
   mustChangePassword Boolean @default(false)
+  passwordResetAt DateTime?
   role         Role    @default(FIELD_AUDITOR)
   active       Boolean @default(true)
   locationPermission String? @default("NOT_REQUESTED")
   loginSessions   LoginSession[]
+  passwordResetTokens PasswordResetToken[]
   assignments     SurveyAssignment[] @relation("AssignedAuditor")
   createdAudits   Audit[]            @relation("AuditCreatedBy")
   observations    PriceObservation[] @relation("ObservedBy")
@@ -503,4 +505,16 @@ model Alert {
   @@index([resolved, severity])
   @@index([surveyPeriodId, type])
   @@index([productId, createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
