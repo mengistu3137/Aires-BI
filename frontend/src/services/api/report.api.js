@@ -107,6 +107,20 @@ export const draftIntelligenceNotesRequest = async (surveyPeriodId) => {
   return response.data?.data || response.data;
 };
 
+export const previewIntelligenceReportRequest = async ({
+  surveyPeriodId,
+  notes,
+  cadence = "daily",
+  includeGraphs = false,
+}) => {
+  const response = await apiClient.post(
+    "/reports/intelligence/preview",
+    { surveyPeriodId, notes, cadence, template: "field_audit", includeGraphs },
+    { timeout: 90 * 1000 },
+  );
+  return response.data?.data || response.data;
+};
+
 export const downloadIntelligenceReportRequest = async ({
   surveyPeriodId,
   notes,
