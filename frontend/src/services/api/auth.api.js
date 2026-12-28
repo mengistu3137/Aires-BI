@@ -42,6 +42,21 @@ export const changePasswordRequest = async ({ currentPassword, newPassword }) =>
   return response.data;
 };
 
+export const forgotPasswordRequest = async ({ email }) => {
+  const response = await apiClient.post("/auth/forgot-password", { email });
+  return response.data;
+};
+
+export const verifyResetTokenRequest = async ({ token }) => {
+  const response = await apiClient.post("/auth/reset-password/verify", { token });
+  return response.data;
+};
+
+export const resetPasswordRequest = async ({ token, newPassword }) => {
+  const response = await apiClient.post("/auth/reset-password", { token, newPassword });
+  return response.data;
+};
+
 /**
  * Super Admin opens a real login session as the target user.
  */
