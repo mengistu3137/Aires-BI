@@ -1,11 +1,12 @@
-import { bulletLines, formatAdvisory, parseMarkup } from "./intelligence-report.markup.js";
+import { bulletLines, formatAdvisory, parseMarkup, plainText } from "./intelligence-report.markup.js";
+import { renderIntelligenceChartPngs } from "./intelligence-report.chart-png.js";
 import {
 	AlignmentType,
 	BorderStyle,
 	Document,
 	Footer,
 	Header,
-	HeightRule,
+	ImageRun,
 	Packer,
 	PageNumber,
 	PageOrientation,
@@ -20,7 +21,6 @@ import {
 } from "docx";
 
 const FONT = "DejaVu Sans";
-const MONO = "DejaVu Sans Mono";
 
 const line = (color = "CBD5E1", size = 4) => ({
 	style: BorderStyle.SINGLE,
@@ -51,6 +51,14 @@ const para = (text, opts = {}) =>
 		children: [run(text, opts)],
 	});
 
+const displayUnit = (unit) => {
+	const raw = String(unit || "").trim();
+	if (!raw) return "—";
+	if (/^kgs?$/i.test(raw)) return "1 Kg";
+	if (/^pcs?$/i.test(raw) || /^pc$/i.test(raw) || /^crate$/i.test(raw)) return "1 Pc";
+	return raw;
+};
+
 const cell = (text, opts = {}) =>
 	new TableCell({
 		width: opts.width ? { size: opts.width, type: WidthType.DXA } : undefined,
@@ -58,113 +66,169 @@ const cell = (text, opts = {}) =>
 		shading: opts.fill ? { type: "clear", fill: opts.fill } : undefined,
 		margins: { top: opts.pad ?? 40, bottom: opts.pad ?? 40, left: 60, right: 60 },
 		verticalAlign: VerticalAlign.CENTER,
-		borders: opts.borders || borders(opts.border || "E2E8F0"),
+		borders: opts.borders || borders(opts.border || "CBD5E1"),
 		children: [
 			new Paragraph({
 				alignment: opts.align || AlignmentType.LEFT,
 				children: [
 					run(text, {
 						bold: opts.bold,
-						color: opts.color || (opts.fill === "0F172A" || opts.fill === "047857" || opts.fill === "1E293B" ? "FFFFFF" : "1E293B"),
+						color: opts.color || (opts.fill === "003876" ? "FFFFFF" : "1E293B"),
 						size: opts.size || 14,
 						italics: opts.italics,
-						font: opts.font || FONT,
 					}),
 				],
 			}),
 		],
 	});
 
-const isQuiet = (value) => /^(Out of Stock|Not Avail\.|N\/F|N\/A|—|-)$/i.test(String(value || "").trim());
+const isQuiet = (value) =>
+	/^(Out of Stock|OOS\s*[–-]\s*Out of Stock|Not Avail\.|Not Found|N\/F|N\/A|N\/A\s*[–-]\s*(Not Carried|Unit Mismatch)|—|-)$/i.test(
+		String(value || "").trim(),
+	);
 
-const gapColor = (value) => (String(value || "").startsWith("-") && value !== "—" ? "DC2626" : "059669");
+const sectionTitle = (text) =>
+	para(text, { bold: true, color: "003876", size: 18, before: 160, after: 80 });
 
-const banner = (title, subtitle) =>
-	new Table({
+const banner = (model) => {
+	const stores = (model.stores || []).map((store) => store.name).join(", ") || "—";
+	return new Table({
 		width: { size: 100, type: WidthType.PERCENTAGE },
 		rows: [
 			new TableRow({
-				height: { value: 900, rule: HeightRule.ATLEAST },
 				children: [
 					new TableCell({
-						shading: { type: "clear", fill: "0F172A" },
-						margins: { top: 120, bottom: 40, left: 160, right: 160 },
+						width: { size: 68, type: WidthType.PERCENTAGE },
+						shading: { type: "clear", fill: "FFFFFF" },
+						margins: { top: 80, bottom: 80, left: 80, right: 80 },
 						borders: {
-							top: line("0F172A", 4),
-							left: line("0F172A", 4),
-							right: line("0F172A", 4),
-							bottom: line("10B981", 16),
+							top: line("FFFFFF", 2),
+							left: line("FFFFFF", 2),
+							right: line("FFFFFF", 2),
+							bottom: line("004E9E", 16),
 						},
 						children: [
-							para(title, { bold: true, color: "FFFFFF", size: 28 }),
-							para(subtitle, { color: "CBD5E1", size: 16, before: 60 }),
+							para(model.title || "PRICE INTELLIGENCE & COMPETITOR ANALYSIS DASHBOARD", {
+								bold: true,
+								color: "003876",
+								size: 26,
+							}),
+							para(model.subtitle || "Carrefour / Queen's Supermarket Ethiopia — Field Audit", {
+								color: "64748B",
+								size: 16,
+								before: 40,
+							}),
+							para(`Target stores: ${stores}`, { color: "1E293B", size: 14, before: 40 }),
+							para(`Audit window: ${model.auditWindow || "—"}`, { color: "1E293B", size: 14, before: 20 }),
+						],
+					}),
+					new TableCell({
+						width: { size: 32, type: WidthType.PERCENTAGE },
+						shading: { type: "clear", fill: "FFFFFF" },
+						margins: { top: 80, bottom: 80, left: 80, right: 80 },
+						borders: {
+							top: line("FFFFFF", 2),
+							left: line("FFFFFF", 2),
+							right: line("FFFFFF", 2),
+							bottom: line("004E9E", 16),
+						},
+						children: [
+							para(`AUDIT DATE: ${String(model.auditDateCompact || model.auditDate || "").toUpperCase()}`, {
+								bold: true,
+								color: "004E9E",
+								size: 14,
+								align: AlignmentType.RIGHT,
+							}),
+							para("Prepared by Aries Communication PLC", {
+								bold: true,
+								color: "003876",
+								size: 13,
+								before: 60,
+								align: AlignmentType.RIGHT,
+							}),
+							para(`Platform: ${model.platform || "#Arise BI Intelligence"}`, {
+								color: "64748B",
+								size: 13,
+								before: 20,
+								align: AlignmentType.RIGHT,
+							}),
 						],
 					}),
 				],
 			}),
 		],
 	});
+};
 
 const metaTable = (model) => {
 	const pairs = [
-		["Audit Date:", `${model.auditDate} (${model.auditDateShort || ""})`],
-		["Platform:", model.platform || "Aires Business Intelligence Platform (#Arise BI)"],
-		["Target Scope:", model.scope || ""],
-		["Field Auditors:", model.auditors.join(", ") || "—"],
-		["Competitor Analyst:", "—"],
-		["IT & Software:", "Aires BI"],
+		["Client Entity:", "Carrefour / Queen's Supermarket Ethiopia", "Field Auditors:", (model.auditors || []).join(", ") || "—"],
+		[
+			"Target Markets:",
+			(model.stores || []).map((store) => store.name).join(", ") || "—",
+			"Competitor Analysis:",
+			(model.auditors || []).join(" & ") || "—",
+		],
+		["Audit Window:", model.auditWindow || model.periodName || "—", "Software & BI Lead:", "Aires Business Intelligence Platform"],
 	];
-	const rowOf = (slice) =>
-		new TableRow({
-			children: slice.flatMap(([label, value]) => [
-				cell(label, { bold: true, fill: "E2E8F0", color: "0F172A", size: 15, width: 1600 }),
-				cell(value, { fill: "FFFFFF", color: "1E293B", size: 15, width: 2800 }),
-			]),
-		});
 	return new Table({
 		width: { size: 100, type: WidthType.PERCENTAGE },
-		rows: [rowOf(pairs.slice(0, 3)), rowOf(pairs.slice(3))],
+		borders: tableBorders,
+		rows: pairs.map(
+			(row) =>
+				new TableRow({
+					children: [
+						cell(row[0], { bold: true, fill: "F8FAFC", color: "64748B", size: 14, width: 1800 }),
+						cell(row[1], { fill: "FFFFFF", color: "1E293B", size: 14, width: 3200 }),
+						cell(row[2], { bold: true, fill: "F8FAFC", color: "64748B", size: 14, width: 1800 }),
+						cell(row[3], { fill: "FFFFFF", color: "1E293B", size: 14, width: 3200 }),
+					],
+				}),
+		),
 	});
 };
 
-const cardRow = (cards) => {
-	const accents = ["10B981", "0284C7", "F59E0B", "6366F1"];
-	return new Table({
+const cardRow = (cards) =>
+	new Table({
 		width: { size: 100, type: WidthType.PERCENTAGE },
 		rows: [
 			new TableRow({
 				children: cards.map(
-					(card, index) =>
+					(card) =>
 						new TableCell({
 							width: { size: 25, type: WidthType.PERCENTAGE },
-							margins: { top: 80, bottom: 80, left: 100, right: 100 },
+							shading: { type: "clear", fill: "F8FAFC" },
+							margins: { top: 80, bottom: 80, left: 80, right: 80 },
 							borders: {
-								top: line(accents[index], 16),
-								bottom: line("CBD5E1", 4),
-								left: line("CBD5E1", 4),
-								right: line("CBD5E1", 4),
+								top: line("003876", 16),
+								bottom: line("CBD5E1", 6),
+								left: line("CBD5E1", 6),
+								right: line("CBD5E1", 6),
 							},
 							children: [
-								para(card.label, { bold: true, color: "64748B", size: 13 }),
-								para(card.value, { bold: true, color: "0F172A", size: 22, before: 40 }),
-								para(card.text, { color: "475569", size: 13, before: 40 }),
+								para(card.value, {
+									bold: true,
+									color: card.tone === "good" ? "0D8A4E" : card.tone === "alert" ? "E30613" : "003876",
+									size: 22,
+									align: AlignmentType.CENTER,
+								}),
+								para(card.label, { bold: true, color: "64748B", size: 12, before: 40, align: AlignmentType.CENTER }),
 							],
 						}),
 				),
 			}),
 		],
 	});
-};
 
 const fieldAuditPriceTable = (model) => {
 	const stores = (model.stores || []).slice(0, 3);
 	const storeCount = Math.max(stores.length, 1);
 	const total = 10680;
 	const no = 420;
-	const unit = 620;
-	const queens = 980;
-	const variance = 860;
-	const notes = 1680;
+	const unit = 700;
+	const queens = 1200;
+	const variance = 900;
+	const notes = 1600;
 	let item = 1500;
 	let storeW = Math.floor((total - (no + item + unit + queens + variance + notes)) / storeCount);
 	while (storeW < 780 && item > 1100) {
@@ -174,20 +238,20 @@ const fieldAuditPriceTable = (model) => {
 	const widths = [no, item, unit, queens, ...Array.from({ length: storeCount }, () => storeW), variance, notes];
 	widths[1] += total - widths.reduce((sum, value) => sum + value, 0);
 	const headers = [
-		{ title: "#", queens: false },
-		{ title: "Product Name (SKU)", queens: false },
-		{ title: "Unit", queens: false },
-		{ title: "Carrefour / Queen's Benchmark", queens: true },
-		...stores.map((store) => ({ title: store.name, queens: false })),
-		{ title: "Var. vs Fresh Corner", queens: false },
-		{ title: "Substitute / Field Grade Notes", queens: false },
+		"#",
+		"Product Name (SKU)",
+		"Unit",
+		"Carrefour / Queen's Benchmark",
+		...stores.map((store) => store.name),
+		"Var. vs Primary",
+		"Substitute / Field Grade Notes",
 	];
 	const headerRow = new TableRow({
 		tableHeader: true,
-		children: headers.map((column, index) =>
-			cell(column.title, {
+		children: headers.map((title, index) =>
+			cell(title, {
 				bold: true,
-				fill: column.queens ? "1D4ED8" : "1E293B",
+				fill: "003876",
 				color: "FFFFFF",
 				size: 11,
 				width: widths[index],
@@ -209,7 +273,7 @@ const fieldAuditPriceTable = (model) => {
 						cell(String(category).toUpperCase(), {
 							bold: true,
 							fill: "DBEAFE",
-							color: "1D4ED8",
+							color: "003876",
 							size: 13,
 							span: headers.length,
 						}),
@@ -217,156 +281,58 @@ const fieldAuditPriceTable = (model) => {
 				}),
 			);
 		}
-		const alt = stripe % 2 === 1;
+		const alt = stripe % 2 === 0;
 		stripe += 1;
 		const cells = stores.map((store) => {
 			const match = (row.cells || []).find((item) => item.storeId === store.id);
 			return match?.label || "—";
 		});
-		const varianceLabel =
-			row.primaryVarianceLabel === "N/A" && row.queens && row.queens !== "—"
-				? "Sub."
-				: row.primaryVarianceLabel || "—";
-		const values = [String(row.no), row.name, row.unit, row.queens, ...cells, varianceLabel, row.stock || "—"];
+		const values = [
+			String(row.no),
+			row.name,
+			displayUnit(row.unit),
+			row.queens,
+			...cells,
+			row.primaryVarianceLabel || "—",
+			row.stock || "—",
+		];
 		dataRows.push(
 			new TableRow({
 				children: values.map((value, index) => {
 					const queensCol = index === 3;
 					const varCol = index === values.length - 2;
 					const notesCol = index === values.length - 1;
-					const quiet = !queensCol && !varCol && index > 2 && isQuiet(value);
-					const varianceColor = String(value).startsWith("+")
-						? "16A34A"
-						: String(value).startsWith("-")
-							? "DC2626"
-							: value === "Sub." || value === "N/A"
-								? "1D4ED8"
-								: alt
-									? "FFFFFF"
-									: "0F172A";
+					const priceCol = index >= 3 && index < values.length - 2;
+					const quiet = !queensCol && !varCol && index > 3 && isQuiet(value);
+					const varianceColor = String(value).startsWith("-")
+						? "0D8A4E"
+						: String(value).startsWith("+")
+							? "E30613"
+							: "1E293B";
+					const quietFill = /Unit Mismatch/i.test(String(value))
+						? "FEF3C7"
+						: /Out of Stock/i.test(String(value))
+							? "FEE2E2"
+							: quiet
+								? "E2E8F0"
+								: null;
 					return cell(value, {
-						bold: queensCol || varCol || index === 1,
-						italics: quiet,
-						fill: queensCol ? (row.queensOverride ? "FDE68A" : "DBEAFE") : alt ? "0B1220" : "FFFFFF",
+						bold: queensCol || varCol || index === 1 || priceCol || quiet,
+						fill: queensCol ? (row.queensOverride ? "FEF9C3" : "EFF6FF") : quietFill || (alt ? "F8FAFC" : "FFFFFF"),
 						color: queensCol
-							? row.queensOverride
-								? "92400E"
-								: "1D4ED8"
+							? "003876"
 							: varCol
 								? varianceColor
 								: quiet
-									? "94A3B8"
-									: alt
-										? "FFFFFF"
-										: "0F172A",
+									? /Unit Mismatch/i.test(String(value))
+										? "B45309"
+										: /Out of Stock/i.test(String(value))
+											? "B91C1C"
+											: "334155"
+									: "1E293B",
 						size: notesCol ? 11 : 12,
 						width: widths[index],
-						align: index === 1 || notesCol ? AlignmentType.LEFT : AlignmentType.CENTER,
-					});
-				}),
-			}),
-		);
-	}
-
-	return new Table({
-		width: { size: total, type: WidthType.DXA },
-		columnWidths: widths,
-		layout: TableLayoutType.FIXED,
-		borders: tableBorders,
-		rows: [headerRow, ...dataRows],
-	});
-};
-
-const priceTable = (model) => {
-	if (model.template === "field_audit") return fieldAuditPriceTable(model);
-	const storeCount = Math.max(model.stores.length, 1);
-	const total = 15700;
-	const no = 480;
-	const unit = 760;
-	const queens = 1500;
-	const lowest = 1760;
-	const gap = 1180;
-	const stock = 1560;
-	let item = 1900;
-	let storeW = Math.floor((total - (no + item + unit + queens + stock + lowest + gap)) / storeCount);
-	while (storeW < 620 && item > 1300) {
-		item -= 80;
-		storeW = Math.floor((total - (no + item + unit + queens + stock + lowest + gap)) / storeCount);
-	}
-	const widths = [no, item, unit, queens, ...Array.from({ length: storeCount }, () => storeW), stock, lowest, gap];
-	widths[1] += total - widths.reduce((sum, value) => sum + value, 0);
-	const headers = [
-		{ title: "No", queens: false },
-		{ title: "Item Name", queens: false },
-		{ title: "Unit", queens: false },
-		{ title: "Queens / Carrefour Benchmark (ETB)", queens: true },
-		...model.stores.map((store) => ({ title: `${store.name} (ETB)`, queens: false })),
-		{ title: "Stock / Substitute Observations", queens: false },
-		{ title: "Lowest Market Price (ETB)", queens: false },
-		{ title: "Best vs. Queens", queens: false },
-	];
-	const headerRow = new TableRow({
-		tableHeader: true,
-		children: headers.map((column, index) =>
-			cell(column.title, {
-				bold: true,
-				fill: column.queens ? "047857" : "1E293B",
-				color: "FFFFFF",
-				size: 12,
-				width: widths[index],
-				align: AlignmentType.CENTER,
-			}),
-		),
-	});
-
-	let category = "";
-	let stripe = 0;
-	const dataRows = [];
-	for (const row of model.rows) {
-		if (row.category !== category) {
-			category = row.category;
-			stripe = 0;
-			dataRows.push(
-				new TableRow({
-					children: [
-						cell(String(category).toUpperCase(), {
-							bold: true,
-							fill: "FEF08A",
-							color: "0F172A",
-							size: 14,
-							span: headers.length,
-						}),
-					],
-				}),
-			);
-		}
-		const fill = stripe % 2 === 0 ? "F8FAFC" : "FFFFFF";
-		stripe += 1;
-		const values = [
-			String(row.no),
-			row.name,
-			row.unit,
-			row.queens,
-			...row.cells.map((item) => item.label),
-			row.stock,
-			row.lowest,
-			row.gap,
-		];
-		dataRows.push(
-			new TableRow({
-				children: values.map((value, index) => {
-					const queens = index === 3;
-					const gap = index === values.length - 1;
-					const stock = index === values.length - 3;
-					const quiet = !queens && !gap && index > 2 && isQuiet(value);
-					return cell(value, {
-						bold: queens || gap || index === 1,
-						italics: quiet,
-						fill: queens ? "ECFDF5" : fill,
-						color: queens ? "065F46" : gap ? gapColor(value) : quiet ? "94A3B8" : stock ? "475569" : "1E293B",
-						size: stock ? 12 : 14,
-						width: widths[index],
-						align: index === 1 || stock ? AlignmentType.LEFT : AlignmentType.CENTER,
+						align: priceCol || varCol ? AlignmentType.RIGHT : index === 1 || notesCol ? AlignmentType.LEFT : AlignmentType.CENTER,
 					});
 				}),
 			}),
@@ -393,85 +359,98 @@ const bulletParagraphs = (text) => {
 	const lines = bulletLines(text);
 	if (!lines.length) return [para("—", { size: 16 })];
 	return lines.map(
-		(line) =>
+		(item) =>
 			new Paragraph({
 				spacing: { after: 80 },
-				children: [run("•  ", { size: 16, color: "1E293B" }), ...richRuns(line)],
+				children: [run("•  ", { size: 16, color: "1E293B" }), ...richRuns(item)],
 			}),
 	);
 };
 
-const noteCard = (title, text) =>
-	new TableCell({
-		width: { size: 50, type: WidthType.PERCENTAGE },
-		margins: { top: 80, bottom: 100, left: 120, right: 120 },
-		borders: borders("CBD5E1", 6),
-		children: [
-			para(title, { bold: true, color: "0F172A", size: 19, after: 100 }),
-			...bulletParagraphs(text),
+const substituteTable = (model) => {
+	const headers = [
+		"Missing Benchmark SKU",
+		"Competitor Store",
+		"Observed Substitute Brand & Unit",
+		"Substitute Price (ETB)",
+		"Receipt / Audit Ref",
+	];
+	const rows = (model.substitutes || []).length
+		? model.substitutes
+		: [{ sku: "—", store: "—", substitute: "No substitute observations were recorded.", price: "—", ref: "—" }];
+	return new Table({
+		width: { size: 100, type: WidthType.PERCENTAGE },
+		borders: tableBorders,
+		rows: [
+			new TableRow({
+				children: headers.map((title) =>
+					cell(title, { bold: true, fill: "003876", color: "FFFFFF", size: 12, align: AlignmentType.CENTER }),
+				),
+			}),
+			...rows.map(
+				(row, index) =>
+					new TableRow({
+						children: [row.sku, row.store, row.substitute, row.price, row.ref].map((value, col) =>
+							cell(value || "—", {
+								bold: col === 3,
+								fill: index % 2 === 0 ? "F8FAFC" : "FFFFFF",
+								size: 12,
+								align: col === 3 ? AlignmentType.RIGHT : AlignmentType.LEFT,
+							}),
+						),
+					}),
+			),
 		],
 	});
+};
 
-const evidenceTable = (model) => {
-	const headers = ["Audit Location", "GPS / Timestamp Verification", "Hidden Audio Recording Log", "Visual & Financial Proof"];
-	const rows = model.notes.evidence.length
-		? model.notes.evidence
-		: [{ location: "—", gps: "—", audio: "—", proof: "—" }];
-	const captions = rows.filter((row) => row.location && row.location !== "—").slice(0, 4);
-	let usedSpan = 0;
-	const captionRow = captions.length
-		? new TableRow({
-				children: captions.map((row, index) => {
-					const span = index === captions.length - 1 ? 4 - usedSpan : Math.floor(4 / captions.length);
-					usedSpan += span;
-					const gps = String(row.gps || "").split("\n").filter(Boolean);
-					const detail = String(row.proof || row.audio || "").split("\n")[0] || "—";
-					return new TableCell({
-						columnSpan: span,
-						shading: { type: "clear", fill: "F8FAFC" },
-						margins: { top: 60, bottom: 60, left: 80, right: 80 },
-						borders: borders("CBD5E1", 6),
-						children: [
-							para(row.location, { size: 16, align: AlignmentType.CENTER }),
-							para(gps[0] || "—", { bold: true, size: 14, color: "334155", align: AlignmentType.CENTER }),
-							para(gps[1] || detail, { bold: true, size: 14, color: "334155", align: AlignmentType.CENTER }),
-						],
-					});
-				}),
-			})
-		: null;
-	return new Table({
+const simpleTable = (headers, rows, aligns = []) =>
+	new Table({
 		width: { size: 100, type: WidthType.PERCENTAGE },
 		borders: tableBorders,
 		rows: [
 			new TableRow({
 				tableHeader: true,
 				children: headers.map((title) =>
-					cell(title, { bold: true, fill: "1E293B", color: "FFFFFF", size: 14, align: AlignmentType.CENTER }),
+					cell(title, { bold: true, fill: "003876", color: "FFFFFF", size: 12, align: AlignmentType.CENTER }),
 				),
 			}),
 			...rows.map(
-				(row, index) =>
+				(values, index) =>
 					new TableRow({
-						children: [
-							cell(row.location || "—", { bold: true, fill: index % 2 ? "F8FAFC" : "FFFFFF", size: 14 }),
-							cell(row.gps || "—", { fill: index % 2 ? "F8FAFC" : "FFFFFF", size: 13, font: MONO }),
-							cell(row.audio || "—", { fill: index % 2 ? "F8FAFC" : "FFFFFF", size: 13, font: MONO }),
-							cell(row.proof || "—", { fill: index % 2 ? "F8FAFC" : "FFFFFF", size: 14 }),
-						],
+						children: values.map((value, col) => {
+							const item = value && typeof value === "object" ? value : { text: value };
+							return cell(item.text || "—", {
+								fill: item.fill || (index % 2 === 0 ? "F8FAFC" : "FFFFFF"),
+								color: item.color || "1E293B",
+								bold: Boolean(item.bold),
+								size: 12,
+								align: aligns[col] || AlignmentType.LEFT,
+							});
+						}),
 					}),
 			),
-			...(captionRow ? [captionRow] : []),
 		],
 	});
-};
+
+const chartImage = (png, height) =>
+	new Paragraph({
+		spacing: { before: 80, after: 120 },
+		children: [
+			new ImageRun({
+				type: "png",
+				data: png,
+				transformation: { width: 640, height },
+			}),
+		],
+	});
 
 const footer = () =>
 	new Footer({
 		children: [
 			new Paragraph({
 				children: [
-					run("Aires Business Intelligence Platform | Carrefour & Queens Supermarket Ethiopia    Page ", {
+					run("Aires Business Intelligence Platform | Carrefour / Queen's Supermarket Ethiopia    Page ", {
 						size: 14,
 						color: "64748B",
 					}),
@@ -484,19 +463,45 @@ const footer = () =>
 	});
 
 export const buildIntelligenceDocx = async (model) => {
-	const portrait = model.template === "field_audit";
-	const page = portrait
-		? {
-				size: { orientation: PageOrientation.PORTRAIT, width: 11906, height: 16838 },
-				margin: { top: 560, bottom: 640, left: 500, right: 500 },
-			}
-		: {
-				size: { orientation: PageOrientation.LANDSCAPE, width: 16838, height: 11906 },
-				margin: { top: 560, bottom: 640, left: 560, right: 560 },
-			};
-	const cards = portrait
-		? (model.fieldKpis || []).map((kpi) => ({ label: kpi.label, value: kpi.value, text: "" }))
-		: model.cards;
+	const page = {
+		size: { orientation: PageOrientation.PORTRAIT, width: 11906, height: 16838 },
+		margin: { top: 680, bottom: 680, left: 794, right: 794 },
+	};
+	const charts = model.includeGraphs ? renderIntelligenceChartPngs(model) : null;
+	const cards = (model.fieldKpis || []).map((kpi) => ({
+		label: kpi.label,
+		value: kpi.value,
+		tone: kpi.tone,
+	}));
+	const benchmarkRows = (model.rows || []).map((row) => [
+		String(row.no),
+		row.name,
+		displayUnit(row.unit),
+		{ text: row.queens, fill: row.queensOverride ? "FEF9C3" : "EFF6FF", color: "003876", bold: true },
+		row.queensOverride ? "Override" : "Standing sheet",
+	].map((value) => (typeof value === "string" ? value : value)));
+	const evidenceRows = (model.notes?.evidence || []).length
+		? model.notes.evidence.map((row) => [row.location, row.proof, row.gps, row.audio])
+		: [["—", "No field evidence rows captured.", "—", "—"]];
+	const invoiceBlocks = (model.invoices || []).flatMap((invoice) => [
+		para(`Store Name: ${invoice.store || "—"}`, { bold: true, size: 15, before: 80 }),
+		para(`FS/Invoice No.: ${invoice.invoiceNo || "not recorded"}`, { size: 14 }),
+		para(plainText(invoice.note || ""), { size: 13, color: "64748B", after: 60 }),
+		simpleTable(
+			["Itemized Weights & Prices", "Weight / Unit", "Price (ETB)", "Receipt Note"],
+			(invoice.lines || []).length
+				? invoice.lines.map((line) => [line.name, line.unit, line.price, line.note])
+				: [["No itemized fiscal invoice lines recorded", "—", "—", "—"]],
+			[AlignmentType.LEFT, AlignmentType.CENTER, AlignmentType.RIGHT, AlignmentType.LEFT],
+		),
+		para(`Total ETB paid: ${invoice.totalEtb == null ? "—" : Number(invoice.totalEtb).toFixed(2)}`, {
+			bold: true,
+			color: "003876",
+			size: 15,
+			before: 60,
+		}),
+	]);
+
 	const doc = new Document({
 		sections: [
 			{
@@ -504,68 +509,61 @@ export const buildIntelligenceDocx = async (model) => {
 				headers: { default: new Header({ children: [new Paragraph("")] }) },
 				footers: { default: footer() },
 				children: [
-					banner(model.title, model.subtitle || `${model.periodName} | Audit date ${model.auditDate}`),
-					new Paragraph({ spacing: { before: 120 } }),
+					banner(model),
+					new Paragraph({ spacing: { before: 140 } }),
 					metaTable(model),
 					new Paragraph({ spacing: { before: 140 } }),
-					cardRow(cards.length ? cards : model.cards),
-					new Paragraph({ spacing: { before: 160 } }),
-					priceTable(model),
-				],
-			},
-			{
-				properties: { page },
-				footers: { default: footer() },
-				children: [
-					banner(
-						"OPERATIONAL MARKET INTELLIGENCE, RECOMMENDATIONS & FIELD EVIDENCE LOG",
-						`Mystery Shopping Purchase Summary, VAT Analysis, Pricing Window Advisory & GPS/Audio Verification (${model.auditDate})`,
+					cardRow(cards),
+					para(model.executiveSummary || "", { size: 15, color: "1E293B", before: 100, after: 80 }),
+					sectionTitle("PRIMARY EXACT-MATCH PRICE COMPARISON MATRIX"),
+					fieldAuditPriceTable(model),
+					sectionTitle("ANNEX I: MARKET ALTERNATIVE & SUBSTITUTE OBSERVATIONS (NON-COMPARATIVE)"),
+					new Table({
+						width: { size: 100, type: WidthType.PERCENTAGE },
+						rows: [
+							new TableRow({
+								children: [
+									cell(
+										"Note: Substitute items below were recorded via Mystery Shopping for market awareness only and are excluded from Carrefour / Queen's direct price-index calculations.",
+										{ fill: "EFF6FF", color: "1E293B", size: 13 },
+									),
+								],
+							}),
+						],
+					}),
+					new Paragraph({ spacing: { before: 80 } }),
+					substituteTable(model),
+					...(charts
+						? [
+								sectionTitle("PRICE COMPARISON GRAPHS"),
+								para("Green bars mark Carrefour cheaper than the competitor. Red bars mark Carrefour higher than the competitor.", {
+									size: 13,
+									color: "64748B",
+								}),
+								chartImage(charts.category, 210),
+								chartImage(charts.sku, 220),
+								chartImage(charts.variance, 300),
+							]
+						: []),
+					sectionTitle("KEY MARKET INTELLIGENCE"),
+					new Paragraph({
+						spacing: { after: 80 },
+						children: richRuns(formatAdvisory(model.notes?.advisory), 16),
+					}),
+					para("Key Market Observations", { bold: true, color: "003876", size: 16, before: 80, after: 60 }),
+					...bulletParagraphs(model.notes?.observations),
+					sectionTitle("APPENDIX A: CLIENT BENCHMARK REFERENCE SHEET"),
+					simpleTable(
+						["#", "Product Name (SKU)", "Unit", "Queens / Carrefour Benchmark", "Sheet Status"],
+						benchmarkRows,
 					),
-					new Paragraph({ spacing: { before: 140 } }),
-					new Table({
-						width: { size: 100, type: WidthType.PERCENTAGE },
-						rows: [
-							new TableRow({
-								children: [
-									new TableCell({
-										shading: { type: "clear", fill: "FFFBEB" },
-										margins: { top: 80, bottom: 80, left: 140, right: 140 },
-										borders: {
-											top: line("FDE68A", 4),
-											bottom: line("FDE68A", 4),
-											right: line("FDE68A", 4),
-											left: line("F59E0B", 16),
-										},
-										children: [
-											new Paragraph({
-												children: richRuns(formatAdvisory(model.notes.advisory), 16),
-											}),
-										],
-									}),
-								],
-							}),
-						],
-					}),
-					new Paragraph({ spacing: { before: 160 } }),
-					new Table({
-						width: { size: 100, type: WidthType.PERCENTAGE },
-						rows: [
-							new TableRow({
-								children: [
-									noteCard("1. Key Market Observations & Tax (VAT) Dynamics", model.notes.observations),
-									noteCard(`2. Mystery Shopping Physical Purchases (${model.auditDateCompact || model.auditDate})`, model.notes.purchases),
-								],
-							}),
-						],
-					}),
-					new Paragraph({ spacing: { before: 200 } }),
-					para("3. Multi-Channel Field Audit & Tracking Evidence Log", {
-						bold: true,
-						color: "0F172A",
-						size: 20,
-						after: 80,
-					}),
-					evidenceTable(model),
+					sectionTitle("APPENDIX B: GEO-TAGGED FIELD PHOTOS & AUDIO RECORDING VERIFICATION LOG"),
+					simpleTable(
+						["Location", "Media Type", "Timestamp & GPS Coordinates", "Security / Access Notes"],
+						evidenceRows,
+					),
+					sectionTitle("APPENDIX C: MYSTERY SHOPPING FISCAL INVOICES / ERCA VOUCHERS"),
+					...invoiceBlocks,
 				],
 			},
 		],

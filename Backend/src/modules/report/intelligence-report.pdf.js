@@ -39,7 +39,10 @@ const pdfBuffer = (doc) =>
 		doc.end();
 	});
 
-const isQuiet = (value) => /^(Out of Stock|Not Avail\.|N\/F|N\/A|—|-)$/i.test(String(value || "").trim());
+const isQuiet = (value) =>
+	/^(Out of Stock|OOS\s*[–-]\s*Out of Stock|Not Avail\.|Not Found|N\/F|N\/A|N\/A\s*[–-]\s*(Not Carried|Unit Mismatch)|—|-)$/i.test(
+		String(value || "").replace(/\s+/g, " ").trim(),
+	);
 
 const gapColor = (value) => {
 	const text = String(value || "");
@@ -259,11 +262,11 @@ export const buildIntelligencePdf = (model) => {
 		columns.forEach((column) => {
 			const quiet = column.key !== "name" && column.key !== "no" && column.key !== "unit" && isQuiet(values[column.key]);
 			doc.font(quiet ? "DejaVu-Oblique" : column.key === "name" || column.key === "queens" || column.key === "gap" ? "DejaVu-Bold" : "DejaVu");
-			doc.fontSize(column.key === "stock" ? 6.2 : 7);
+			doc.fontSize(column.key === "stock" ? 6.2 : quiet ? 5.6 : 7);
 			const textHeight = doc.heightOfString(String(values[column.key] ?? "—"), { width: column.width - 6 });
 			height = Math.max(height, textHeight + 6);
 		});
-		return Math.min(height, 42);
+		return Math.min(height, 48);
 	};
 
 	let y = banner(
@@ -272,6 +275,18 @@ export const buildIntelligencePdf = (model) => {
 	);
 	y = meta(y);
 	y = cards(y);
+	const assortment = model.assortment || {};
+	const exactLabel =
+		assortment.exactMatchAverage === null || assortment.exactMatchAverage === undefined
+			? "no exact match"
+			: `${assortment.exactMatchAverage > 0 ? "+" : ""}${Number(assortment.exactMatchAverage).toFixed(1)}%`;
+	doc.fillColor(C.slate).font("DejaVu").fontSize(7).text(
+		`Assortment: ${assortment.skuCount || model.rows.length} benchmark SKUs. Queens exclusivity ${Number(assortment.exclusivityRate || 0).toFixed(1)}%. Exact-match price difference vs Fresh Corner ${exactLabel}. Field verification coverage ${Number(assortment.verificationCoverage || 0).toFixed(1)}%. Substitute prices are listed separately and excluded from the comparison.`,
+		left,
+		y,
+		{ width },
+	);
+	y = doc.y + 8;
 	y = drawTableHeader(y);
 
 	let category = "";
@@ -321,11 +336,12 @@ export const buildIntelligencePdf = (model) => {
 				color = C.muted;
 			}
 			if (column.key === "stock") color = C.slate;
-			doc.fillColor(color).font(font).fontSize(column.key === "stock" ? 6.2 : 7).text(text, x + 3, y + 4, {
+			const priceSize = !quiet && column.key !== "stock" && column.key !== "name" && String(text).length > 6 ? 6 : 7;
+			doc.fillColor(color).font(font).fontSize(column.key === "stock" ? 6.2 : quiet ? 5.6 : priceSize).text(text, x + 3, y + 4, {
 				width: column.width - 6,
 				height: height - 5,
 				align: column.align,
-				ellipsis: true,
+				ellipsis: !quiet,
 			});
 			x += column.width;
 		});

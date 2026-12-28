@@ -34,6 +34,16 @@ export const bulletLines = (text) =>
 			return line;
 		});
 
+export const escapeHtml = (text) =>
+	String(text || "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+
+export const toReportHtml = (text) =>
+	escapeHtml(text).replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+
 export const formatAdvisory = (text) => {
 	const value = String(text || "").trim();
 	if (!value) return "**STRATEGIC ADVISORY:** —";

@@ -1,4 +1,4 @@
-const SERIES = ["#1D4ED8", "#0F766E", "#D97706", "#0284C7", "#7C3AED", "#DB2777"];
+const SERIES = ["#003876", "#004E9E", "#D97706", "#0D8A4E", "#64748B", "#E30613"];
 
 const num = (value) => {
 	if (value === null || value === undefined || value === "") return null;
@@ -16,7 +16,7 @@ export const chartSeriesFromModel = (model) => {
 	const stores = (model.stores || []).slice(0, 3);
 	return [
 		{
-			name: "Queens / Carrefour",
+			name: "Carrefour / Queen's",
 			color: SERIES[0],
 			values: rows.map((row) => num(row.queensValue)),
 		},
@@ -41,7 +41,7 @@ const drawLegend = (doc, series, x, y, width) => {
 	let cx = x;
 	series.forEach((item) => {
 		doc.rect(cx, y + 1, 8, 8).fill(item.color);
-		doc.fillColor("#0F172A").font("DejaVu").fontSize(6).text(shortName(item.name, 22), cx + 11, y, {
+		doc.fillColor("#1E293B").font("DejaVu").fontSize(6).text(shortName(item.name, 22), cx + 11, y, {
 			width: 88,
 			lineBreak: false,
 		});
@@ -52,7 +52,7 @@ const drawLegend = (doc, series, x, y, width) => {
 
 export const drawGroupedPriceChart = (doc, { x, y, w, h, title, rows, series }) => {
 	doc.roundedRect(x, y, w, h, 4).fill("#FFFFFF");
-	doc.fillColor("#0F172A").font("DejaVu-Bold").fontSize(8).text(title, x + 10, y + 8, {
+	doc.fillColor("#003876").font("DejaVu-Bold").fontSize(8).text(title, x + 10, y + 8, {
 		width: w - 20,
 	});
 	drawLegend(doc, series, x + 10, y + 22, w - 20);
@@ -94,12 +94,7 @@ export const drawGroupedPriceChart = (doc, { x, y, w, h, title, rows, series }) 
 			width: Math.max(groupW - 1, 16),
 			lineBreak: false,
 		});
-		if (row.skuLabel && groupW <= 90 && row.name && row.skuLabel !== row.name) {
-			doc.fillColor("#64748B").font("DejaVu").fontSize(4.5).text(shortName(row.name, 9), gx - 1, plotY + plotH + 13, {
-				width: Math.max(groupW - 1, 16),
-				lineBreak: false,
-			});
-		} else if (!row.skuLabel && groupW <= 48) {
+		if (!row.skuLabel && groupW <= 48) {
 			doc.fillColor("#64748B").font("DejaVu").fontSize(4.5).text(shortName(row.name, 9), gx - 1, plotY + plotH + 13, {
 				width: Math.max(groupW - 1, 16),
 				lineBreak: false,
@@ -110,15 +105,15 @@ export const drawGroupedPriceChart = (doc, { x, y, w, h, title, rows, series }) 
 
 export const drawVarianceChart = (doc, { x, y, w, h, title, rows, primaryName }) => {
 	doc.roundedRect(x, y, w, h, 4).fill("#FFFFFF");
-	doc.fillColor("#0F172A").font("DejaVu-Bold").fontSize(8).text(title, x + 10, y + 8, {
+	doc.fillColor("#003876").font("DejaVu-Bold").fontSize(8).text(title, x + 10, y + 8, {
 		width: w - 20,
 	});
-	doc.rect(x + 10, y + 22, 8, 8).fill("#16A34A");
-	doc.fillColor("#0F172A").font("DejaVu").fontSize(6).text("Queens higher than primary", x + 21, y + 22, {
+	doc.rect(x + 10, y + 22, 8, 8).fill("#0D8A4E");
+	doc.fillColor("#1E293B").font("DejaVu").fontSize(6).text("Carrefour cheaper than competitor", x + 21, y + 22, {
 		lineBreak: false,
 	});
-	doc.rect(x + 150, y + 22, 8, 8).fill("#DC2626");
-	doc.fillColor("#0F172A").font("DejaVu").fontSize(6).text("Queens cheaper than primary", x + 161, y + 22, {
+	doc.rect(x + 168, y + 22, 8, 8).fill("#E30613");
+	doc.fillColor("#1E293B").font("DejaVu").fontSize(6).text("Carrefour higher than competitor", x + 179, y + 22, {
 		lineBreak: false,
 	});
 
@@ -143,10 +138,10 @@ export const drawVarianceChart = (doc, { x, y, w, h, title, rows, primaryName })
 		const yy = plotY + index * rowH + 1;
 		const barH = Math.max(3, rowH - 2);
 		const barW = (Math.abs(item.value) / maxAbs) * (plotW / 2 - 4);
-		const color = item.value >= 0 ? "#16A34A" : "#DC2626";
+		const color = item.value <= 0 ? "#0D8A4E" : "#E30613";
 		if (item.value >= 0) doc.rect(mid, yy, barW, barH).fill(color);
 		else doc.rect(mid - barW, yy, barW, barH).fill(color);
-		doc.fillColor("#0F172A").font("DejaVu").fontSize(5.4).text(shortName(item.name, 22), x + 8, yy, {
+		doc.fillColor("#1E293B").font("DejaVu").fontSize(5.4).text(shortName(item.name, 22), x + 8, yy, {
 			width: 98,
 			lineBreak: false,
 		});
@@ -159,7 +154,7 @@ export const drawVarianceChart = (doc, { x, y, w, h, title, rows, primaryName })
 	});
 
 	doc.fillColor("#64748B").font("DejaVu").fontSize(6).text(
-		`Variance = Queens benchmark minus ${primaryName || "primary market"} (ETB)`,
+		`Variance = Carrefour / Queen's benchmark minus ${primaryName || "primary market"} (ETB)`,
 		x + 10,
 		y + h - 12,
 		{ width: w - 20, lineBreak: false },
@@ -177,6 +172,7 @@ export const drawIntelligenceGraphs = (doc, model, { left, width, pageTop = 28, 
 		if (/veg/.test(key)) return "Vegetables";
 		if (/fruit/.test(key)) return "Fruits";
 		if (/dairy|egg|milk/.test(key)) return "Dairy";
+		if (/meat/.test(key) && /poultry|chicken/.test(key)) return "Meat & Poultry";
 		if (/poultry|chicken/.test(key)) return "Poultry";
 		if (/meat/.test(key)) return "Meat";
 		return category;
@@ -201,8 +197,8 @@ export const drawIntelligenceGraphs = (doc, model, { left, width, pageTop = 28, 
 
 	let y = pageTop;
 	doc.rect(left, y, width, 22).fill("#F8FAFC");
-	doc.rect(left, y, 5, 22).fill("#38BDF8");
-	doc.fillColor("#0F172A").font("DejaVu-Bold").fontSize(8).text(
+	doc.rect(left, y, 5, 22).fill("#004E9E");
+	doc.fillColor("#003876").font("DejaVu-Bold").fontSize(8).text(
 		"PRICE COMPARISON GRAPHS",
 		left + 12,
 		y + 7,
@@ -215,17 +211,13 @@ export const drawIntelligenceGraphs = (doc, model, { left, width, pageTop = 28, 
 		y,
 		w: width,
 		h: chartH,
-		title: "Average price by category — Queens vs audited stores (ETB)",
+		title: "Average price by category — Carrefour / Queen's vs audited stores (ETB)",
 		rows: categoryRows,
 		series: categorySeries,
 	});
 	y += chartH + 10;
 
-	const produceIndexes = rows
-		.map((row, index) => ({ row, index }))
-		.filter(({ row }) => !/meat|poultry|chicken/i.test(String(row.category || "")))
-		.slice(0, 12);
-	const skuSlice = produceIndexes.map(({ row }) => ({
+	const skuSlice = rows.slice(0, 20).map((row) => ({
 		...row,
 		skuLabel: `#${row.no}`,
 	}));
@@ -234,11 +226,11 @@ export const drawIntelligenceGraphs = (doc, model, { left, width, pageTop = 28, 
 		y,
 		w: width,
 		h: chartH,
-		title: `Produce and dairy SKU prices — ${skuSlice[0]?.name || "items"} to ${skuSlice[skuSlice.length - 1]?.name || "items"}`,
+		title: "SKU-level comparison — Carrefour / Queen's vs audited stores (ETB)",
 		rows: skuSlice,
 		series: series.map((item) => ({
 			...item,
-			values: produceIndexes.map(({ index }) => item.values[index]),
+			values: item.values.slice(0, 20),
 		})),
 	});
 	y += chartH + 10;

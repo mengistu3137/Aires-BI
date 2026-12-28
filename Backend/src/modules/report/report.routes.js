@@ -52,6 +52,12 @@ router.get(
 );
 
 router.post(
+  "/intelligence/preview",
+  restrictTo("SUPER_ADMIN"),
+  observationReportController.previewIntelligenceReport,
+);
+
+router.post(
   "/intelligence",
   restrictTo("SUPER_ADMIN"),
   observationReportController.downloadIntelligenceReport,
