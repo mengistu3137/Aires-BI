@@ -1,5 +1,9 @@
 import { observationReportService } from "./report.service.js";
-import { draftIntelligenceNotes, generateIntelligenceReportFile } from "./intelligence-report.service.js";
+import {
+  buildIntelligenceReport,
+  draftIntelligenceNotes,
+  generateIntelligenceReportFile,
+} from "./intelligence-report.service.js";
 
 const sendFile = (res, { buffer, filename, contentType }) => {
   res.setHeader("Content-Type", contentType);
@@ -120,7 +124,7 @@ export const downloadIntelligenceReport = async (req, res, next) => {
     const cadence = ["daily", "weekly", "monthly"].includes(req.body?.cadence)
       ? req.body.cadence
       : "daily";
-    const includeGraphs = req.body?.includeGraphs === true || req.body?.includeGraphs === "true";
+    const includeGraphs = req.body?.includeGraphs === true;
     const file = await generateIntelligenceReportFile({
       surveyPeriodId: req.body?.surveyPeriodId,
       notes: req.body?.notes || {},
@@ -135,6 +139,25 @@ export const downloadIntelligenceReport = async (req, res, next) => {
   }
 };
 
+export const previewIntelligenceReport = async (req, res, next) => {
+  try {
+    const cadence = ["daily", "weekly", "monthly"].includes(req.body?.cadence)
+      ? req.body.cadence
+      : "daily";
+    const model = await buildIntelligenceReport({
+      surveyPeriodId: req.body?.surveyPeriodId,
+      notes: req.body?.notes || {},
+      cadence,
+      template: "field_audit",
+      includeGraphs: req.body?.includeGraphs === true,
+      includeCards: false,
+    });
+    res.status(200).json({ status: "success", data: model });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const observationReportController = {
   getReportSummary,
   downloadPdfReport,
@@ -143,4 +166,5 @@ export const observationReportController = {
   downloadAiDocxReport,
   downloadIntelligenceReport,
   draftIntelligenceNotesHandler,
+  previewIntelligenceReport,
 };
