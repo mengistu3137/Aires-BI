@@ -1,6 +1,6 @@
 import prisma from "../config/db.js";
 import ApiError from "../utils/api-error.js";
-import { verifyToken } from "../utils/jwt.js";
+import { issuedBeforePasswordReset, verifyToken } from "../utils/jwt.js";
 import { touchLoginSession } from "../modules/auth/login-session.service.js";
 import { watchRequestActivity } from "../modules/auth/login-activity.service.js";
 
@@ -36,6 +36,7 @@ export const authenticate = async (req, res, next) => {
         role: true,
         active: true,
         mustChangePassword: true,
+        passwordResetAt: true,
       },
     });
 
@@ -51,8 +52,13 @@ export const authenticate = async (req, res, next) => {
       );
     }
 
+    const { passwordResetAt, ...authUser } = user;
+    if (issuedBeforePasswordReset(decoded, passwordResetAt)) {
+      return next(new ApiError(401, "Your password was reset. Please sign in again."));
+    }
+
     req.user = {
-      ...user,
+      ...authUser,
       sessionId: decoded.sessionId || null,
     };
     touchLoginSession(req.user.sessionId);
