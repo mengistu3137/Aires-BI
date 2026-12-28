@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useLogin } from "../hooks/useLogin.js";
 import { useAuth } from "@/hooks/useAuth.js";
 import { PwaInstallBanner } from "@/pwa/PwaInstallBanner.jsx";
@@ -188,12 +188,21 @@ export const LoginPage = () => {
 
 						{/* Password Input with Show/Hide */}
 						<div>
-							<label
-								htmlFor="password"
-								className="block text-xs font-bold text-slate-700 mb-1.5"
-							>
-								Password
-							</label>
+							<div className="flex items-center justify-between mb-1.5">
+								<label
+									htmlFor="password"
+									className="block text-xs font-bold text-slate-700"
+								>
+									Password
+								</label>
+								<Link
+									to="/forgot-password"
+									state={{ email: identifier.includes("@") ? identifier.trim() : "" }}
+									className="text-xs font-semibold text-[#A41821] hover:underline"
+								>
+									Forgot password?
+								</Link>
+							</div>
 							<div className="relative">
 								<input
 									id="password"
