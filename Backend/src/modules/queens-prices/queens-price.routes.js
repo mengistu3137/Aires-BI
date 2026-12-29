@@ -80,6 +80,21 @@ router.patch(
   queensPriceController.updateQueensPrice,
 );
 
+// Bulk import from an Excel price list: preview the item code matches, then save
+router.post(
+  "/queens-prices/import/preview",
+  restrictTo("ADMIN", "MANAGER"),
+  queensPriceController.receiveImportFile,
+  queensPriceController.previewQueensPriceImport,
+);
+
+router.post(
+  "/queens-prices/import",
+  restrictTo("ADMIN", "MANAGER"),
+  queensPriceController.receiveImportFile,
+  queensPriceController.applyQueensPriceImport,
+);
+
 // Delete scheduled benchmark (ADMIN only)
 router.delete(
   "/queens-prices/:id",

@@ -7,6 +7,7 @@ import { QueensPriceEmptyState } from "../components/QueensPriceEmptyState.jsx";
 import { useAuth } from "@/hooks/useAuth.js";
 import { hasPermission, PERMISSIONS } from "@/permissions/permissions.js";
 import { usePageFilter } from "@/hooks/usePageFilter.js";
+import { QueensPriceImportModal } from "../components/QueensPriceImportModal.jsx";
 
 // Track hierarchy order when viewing ALL
 const FREQ_ORDER = {
@@ -33,6 +34,7 @@ export const QueensPricesPage = () => {
 		"currentOnly",
 		false,
 	);
+	const [importOpen, setImportOpen] = useState(false);
 
 	useEffect(() => {
 		const handler = setTimeout(() => {
@@ -104,6 +106,17 @@ export const QueensPricesPage = () => {
 					</p>
 				</div>
 				{canEditPrices && (
+				<div className="flex items-center gap-2">
+				<button
+					type="button"
+					onClick={() => setImportOpen(true)}
+					className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 shadow-xs transition hover:bg-slate-50 active:scale-95 cursor-pointer"
+				>
+					<svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+						<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4" />
+					</svg>
+					Import from Excel
+				</button>
 				<button
 					type="button"
 					onClick={() => navigate("/queens-prices/new")}
@@ -124,8 +137,10 @@ export const QueensPricesPage = () => {
 					</svg>
 					Add Queens Price
 				</button>
+				</div>
 				)}
 			</div>
+			{importOpen && <QueensPriceImportModal onClose={() => setImportOpen(false)} />}
 
 			{/* Filters with 4 Track Tabs */}
 			<QueensPriceFilters

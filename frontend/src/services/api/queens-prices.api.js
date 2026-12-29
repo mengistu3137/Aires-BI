@@ -73,3 +73,29 @@ export const deleteQueensPriceRequest = async (id) => {
   const response = await apiClient.delete(`/queens-prices/${id}`);
   return response.data;
 };
+
+const importForm = ({ file, frequency, effectiveFrom, effectiveTo, source, notes }) => {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("frequency", frequency);
+  form.append("effectiveFrom", effectiveFrom);
+  if (effectiveTo) form.append("effectiveTo", effectiveTo);
+  form.append("source", source || "");
+  form.append("notes", notes || "");
+  return form;
+};
+
+// Let the browser set the multipart boundary instead of the default JSON content type.
+const multipart = { headers: { "Content-Type": undefined }, timeout: 120 * 1000 };
+
+/** Match the item codes in an Excel price list against products without saving. */
+export const previewQueensPriceImportRequest = async (payload) => {
+  const response = await apiClient.post("/queens-prices/import/preview", importForm(payload), multipart);
+  return response.data?.data;
+};
+
+/** Save benchmark prices for every matched item in the Excel price list. */
+export const applyQueensPriceImportRequest = async (payload) => {
+  const response = await apiClient.post("/queens-prices/import", importForm(payload), multipart);
+  return response.data;
+};
