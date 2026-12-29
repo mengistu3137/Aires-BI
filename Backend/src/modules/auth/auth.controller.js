@@ -1,4 +1,5 @@
 import { authService } from "./auth.service.js";
+import * as passwordResetService from "./password-reset.service.js";
 import { describeClient } from "./client-info.js";
 import { listSessionActivity, recordPageView } from "./login-activity.service.js";
 import ApiError from "../../utils/api-error.js";
@@ -48,6 +49,39 @@ export const changePassword = async (req, res, next) => {
       status: "success",
       message: "Password updated",
       data: { user },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    await passwordResetService.requestPasswordReset(req.body);
+    res.status(200).json({
+      status: "success",
+      message: "If an account uses that email, password reset instructions have been sent.",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const verifyResetToken = async (req, res, next) => {
+  try {
+    const data = await passwordResetService.verifyPasswordResetToken(req.body);
+    res.status(200).json({ status: "success", data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    await passwordResetService.resetPassword(req.body);
+    res.status(200).json({
+      status: "success",
+      message: "Your password has been reset. Sign in with your new password.",
     });
   } catch (error) {
     next(error);
@@ -130,6 +164,9 @@ export const authController = {
   logout,
   getMe,
   changePassword,
+  forgotPassword,
+  verifyResetToken,
+  resetPassword,
   listLoginAudit,
   recordPageActivity,
   getLoginSessionActivity,
