@@ -61,21 +61,34 @@ jobs:
         if: steps.filter.outputs.frontend == 'true' || steps.filter.outputs.backend == 'true' || github.event.inputs.force_all == 'true'
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_KEY }}" > ~/.ssh/id_rsa
+          printf "%s\n" "${{ secrets.SSH_KEY }}" | tr -d '\r' > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          ssh-keygen -p -P "${{ secrets.SSH_PASSPHRASE }}" -N "" -f ~/.ssh/id_rsa
+
+          if [ -n "${{ secrets.SSH_PASSPHRASE }}" ]; then
+            ssh-keygen -p -P "${{ secrets.SSH_PASSPHRASE }}" -N "" -f ~/.ssh/id_rsa
+          fi
+
+          cat << 'SSH_CFG_EOF' > ~/.ssh/config
+          Host *
+            IdentityFile ~/.ssh/id_rsa
+            StrictHostKeyChecking no
+            ConnectTimeout 30
+            PubkeyAcceptedAlgorithms +ssh-rsa
+            HostkeyAlgorithms +ssh-rsa
+          SSH_CFG_EOF
+          chmod 600 ~/.ssh/config
 
       # 4. ⚡ Only upload frontend if dist was rebuilt
       - name: 🚀 Deploy Frontend to cPanel
         if: steps.filter.outputs.frontend == 'true' || github.event.inputs.force_all == 'true'
         run: |
-          rsync -avz --delete -e "ssh -p ${{ secrets.SSH_PORT }} -o StrictHostKeyChecking=no -o ConnectTimeout=30" frontend/dist/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/home/airescad/airesbi/
+          rsync -avz --delete -e "ssh -p ${{ secrets.SSH_PORT }}" frontend/dist/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/home/airescad/airesbi/
 
       # 5. ⚡ Only upload backend if backend files changed
       - name: 🚀 Deploy Backend to cPanel
         if: steps.filter.outputs.backend == 'true' || github.event.inputs.force_all == 'true'
         run: |
-          rsync -avz --delete --exclude 'node_modules' --exclude '.env' --exclude '.htaccess' --exclude 'uploads' -e "ssh -p ${{ secrets.SSH_PORT }} -o StrictHostKeyChecking=no -o ConnectTimeout=30" Backend/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/home/airescad/biapi/
+          rsync -avz --delete --exclude 'node_modules' --exclude '.env' --exclude '.htaccess' --exclude 'uploads' -e "ssh -p ${{ secrets.SSH_PORT }}" Backend/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/home/airescad/biapi/
 
       - name: 🧭 Determine Seed Execution
         id: seed_check
